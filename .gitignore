@@ -1,0 +1,11 @@
+# Track only the files named here; everything else stays out.
+/*
+!/.gitignore
+!/CLAUDE.md
+!/fibery.md
+!/settings.json
+!/settings.local.json
+!/.omc-config.json
+!/hooks/
+!/agents/
+!/output-styles/

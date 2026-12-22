@@ -1,0 +1,11 @@
+{
+  "skillOverrides": {
+    "anthropic-skills:android-widget-builder": "off",
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:iphone-widget-builder": "off",
+    "anthropic-skills:pptx": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:xlsx": "off",
+    "research": "off"
+  }
+}

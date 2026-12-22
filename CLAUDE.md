@@ -26,11 +26,6 @@ For work you hand over, use the cheapest model that fits the task. On every spaw
 
 For the last row use `oh-my-claudecode:` code-reviewer, code-simplifier, critic, architect, planner or analyst: config sets their model. A model or effort the owner names replaces the table's; one named in a skill's text does not.
 
-## End OMC modes
-
-Once an OMC mode (autopilot, ralph, ultragoal, team) is verified or blocked, run `/oh-my-claudecode:cancel`. Until then its Stop hook keeps restarting the work.
-
-
 <!-- OMC:IMPORT:START -->
 @CLAUDE-omc.md
 <!-- OMC:IMPORT:END -->

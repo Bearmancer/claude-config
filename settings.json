@@ -2,7 +2,8 @@
   "skillListingBudgetFraction": 0.02,
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
-    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+    "OMC_QUIET": "1"
   },
   "attribution": {
     "pr": "Generated with Claude Code (https://claude.com/claude-code)"
@@ -107,7 +108,8 @@
     "cc-plugin-agents-md@builtin": true,
     "claude-platform@builtin": true,
     "cc-plugin-flag-gate@builtin": true,
-    "plannotator-chat@synced": false
+    "plannotator-chat@synced": false,
+    "matt-pocock-skills-for-duet@synced": false
   },
   "extraKnownMarketplaces": {
     "omc": {
@@ -117,14 +119,13 @@
       }
     }
   },
-  "outputStyle": "Owner",
   "modelSettings": {
     "claude-opus-5-6": {
-      "effortLevel": "high",
+      "effortLevel": "medium",
       "maxEffortLevel": "high"
     },
     "claude-sonnet-5-6": {
-      "effortLevel": "high"
+      "effortLevel": "medium"
     },
     "claude-haiku-5-5": {
       "effortLevel": "xhigh"

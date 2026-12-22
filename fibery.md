@@ -4,7 +4,7 @@ Space `Dev`: Repo > Project > Issue. The calls below are complete, so make them 
 
 ## Load
 
-Claude Code, one ToolSearch call: `select:mcp__fibery__execute_code,mcp__fibery__query,mcp__fibery__search,mcp__fibery__create_entities,mcp__fibery__update_entities,mcp__fibery__add_comment`
+Claude Code, one ToolSearch call: `select:mcp__fibery__execute_code,mcp__fibery__query,mcp__fibery__search,mcp__fibery__create_entities,mcp__fibery__update_entities,mcp__fibery__delete_entities,mcp__fibery__read_document,mcp__fibery__replace_document_blocks`
 
 OpenCode: the same names and arguments as `tools.fibery.<name>` through `execute`.
 
@@ -43,7 +43,7 @@ if (project && (DISTINCT || !similar.length)) {
 
 FILED: report the public id and url. NOT FILED: the log holds what you need for the second run. If a similar issue fits, update that one. Otherwise set DISTINCT to true, copy REPO and PROJECT from the log, and run it again.
 
-When no Project fits, ask the owner whether to create one and under what name. Once they agree: `create_entities` on `Dev/Project` with `Dev/Name`, `Dev/Repo` (the repo id) and `Dev/Status`. A Project is a topic inside its Repo and carries the topic's name. Finished-only work sits in `<Repo> Archive`, status Completed.
+When no Project fits, ask the owner whether to create one and under what name. Once they agree: `create_entities` on `Dev/Project` with `Dev/Name`, `Dev/Repo` (the repo id) and `Dev/Status`. A Project is a topic inside its Repo and carries the topic's name, never the Repo's name.
 
 ## Find issues
 
@@ -59,15 +59,50 @@ By title, open only, through `query`:
 ## Change an issue
 
 - State, labels, parent: `update_entities` `{"database":"Dev/Issue","entities":[{"fibery/id":"<id>","workflow/state":"Done","Dev/Labels":{"add":["ready-for-agent"],"remove":["needs-triage"]}}]}`
-- Progress and records: `add_comment` `{"database":"Dev/Issue","entityId":"<id>","content":"markdown"}`
-- Description, which holds the current body and is rewritten in place: select `["Dev/Description","Collaboration~Documents/secret"]`, then load and use `read_document` and `replace_document_blocks`. `update_entities` rejects rich text.
+- Progress, and anything a skill would post as a comment: rewrite the description in place, so it states the current position as if it had always said so.
+  1. Get the secret with `query`: `"q/select":{"secret":["Dev/Description","Collaboration~Documents/secret"]}`.
+  2. `read_document` `{"secret":"<secret>"}` returns one line per block, with block ids.
+  3. `replace_document_blocks` `{"secret":"<secret>","blocks":[{"blockId":"<id>","content":"markdown"}]}`, one entry per block that changed. An empty description is one empty paragraph block: replace that.
+
+`update_entities` rejects rich text, so the description changes only this way.
+
+## Record a spec
+
+`create_entities` `{"database":"Dev/Document","entities":[{"Dev/Name":"...","Dev/Doc Type":"Spec","Dev/Scope":"Specific","Dev/Projects":["<project id>"],"Dev/Related Issues":["<issue id>"],"Dev/Description":"markdown"}]}`
+
+A plan is the description of its issue. A Document's text is rewritten the same way as an issue's description. Once the work ships and its binding decisions are in the repo's docs, purge the spec.
+
+## Purge
+
+Close finished work with the state Done. Delete an issue that is a duplicate or no longer applies: `delete_entities` `{"database":"Dev/Issue","ids":["<fibery/id>"]}`. The same call takes `Dev/Document`. The owner can restore a deleted entity from Trash.
+
+Finished issues stay while their Project has open work. When every issue in a Project is finished, purge the Project with its issues through `execute_code`. The first run only reports; it refuses while any issue is open or the Project is empty.
+
+```javascript
+const PROJECT = "<fibery/id of the Project>";
+const CONFIRMED = false; // true once the first run reports PURGEABLE
+
+const issues = (await query({ query: { "q/from": "Dev/Issue", "q/select": { id: "fibery/id", publicId: "fibery/public-id", name: "Dev/Name", state: ["workflow/state", "enum/name"] }, "q/where": ["=", ["Dev/Project", "fibery/id"], PROJECT], "q/limit": "q/no-limit" } })).result;
+const open = issues.filter((i) => !["Done", "Canceled", "Duplicate"].includes(i.state));
+const [project] = (await query({ query: { "q/from": "Dev/Project", "q/select": { name: "Dev/Name", documents: { "q/from": "Dev/Documents", "q/select": { name: "Dev/Name" }, "q/limit": 100 } }, "q/where": ["=", ["fibery/id"], PROJECT], "q/limit": 1 } })).result;
+log("Project: " + JSON.stringify(project) + ", issues " + issues.length + ", open " + JSON.stringify(open.map((i) => [i.publicId, i.name])));
+if (!project || !issues.length || open.length) log("NOT PURGEABLE");
+else if (!CONFIRMED) log("PURGEABLE");
+else {
+  await delete_entities({ database: "Dev/Issue", ids: issues.map((i) => i.id) });
+  await delete_entities({ database: "Dev/Project", ids: [PROJECT] });
+  log("PURGED");
+}
+```
+
+Documents linked to the Project survive it: the report lists them, so purge or relink each one.
 
 ## Fields
 
 - Repo: `Dev/Name`, `Dev/Description`, `Dev/GitHub` (the remote URL), `Dev/Projects`.
 - Project: `Dev/Name`, `Dev/Status` (Proposed by default, Planned, Active, Completed, Canceled), `Dev/Description`, `Dev/Repo` (required), `Dev/Issues`, `Dev/Documents`, `Dev/Blocked By`, `Dev/Blocking`.
 - Issue: `Dev/Name`, `Dev/Description`, `Dev/Project` (required), `Dev/Labels`, `Dev/Parent Issue`, `Dev/Sub-Issues`, `Dev/Blocked By`, `Dev/Blocking`, `Dev/Documents`, `comments/comments`, `workflow/state` (Todo by default, In Progress, In Review, Duplicate, Done, Canceled).
-- Document (`Dev/Document`, written records): `Dev/Name`, `Dev/Doc Type`, `Dev/Scope` (Shared, Specific, Private), `Dev/Source Path`, `Dev/Projects`, `Dev/Related Issues`.
+- Document (`Dev/Document`, written records): `Dev/Name`, `Dev/Description`, `Dev/Doc Type`, `Dev/Scope` (Shared, Specific, Private), `Dev/Source Path`, `Dev/Projects`, `Dev/Related Issues`.
 
 Labels, by group:
 
@@ -87,4 +122,4 @@ Labels, by group:
 
 ## Done
 
-Every issue you touch ends in its intended state: filed under the right Project with a name, state and labels; found, with its status reported; or updated, with the change recorded in a comment. Report its public id and url.
+Every issue you touch ends in its intended state: filed under the right Project with a name, state and labels; found, with its status reported; updated, with its description current; or purged. Report its public id, and its url while it exists.

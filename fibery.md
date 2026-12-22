@@ -43,7 +43,7 @@ if (project && (DISTINCT || !similar.length)) {
 
 FILED: report the public id and url. NOT FILED: the log holds what you need for the second run. If a similar issue fits, update that one. Otherwise set DISTINCT to true, copy REPO and PROJECT from the log, and run it again.
 
-When no Project fits, create one: `create_entities` on `Dev/Project` with `Dev/Name`, `Dev/Repo` (the repo id) and `Dev/Status`. A Project is a topic inside its Repo and carries the topic's name. Finished-only work sits in `<Repo> Archive`, status Completed.
+When no Project fits, ask the owner whether to create one and under what name. Once they agree: `create_entities` on `Dev/Project` with `Dev/Name`, `Dev/Repo` (the repo id) and `Dev/Status`. A Project is a topic inside its Repo and carries the topic's name. Finished-only work sits in `<Repo> Archive`, status Completed.
 
 ## Find issues
 

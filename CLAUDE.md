@@ -15,14 +15,14 @@ The main session decides, checks and talks to the owner; subagents do the work t
 
 ## Choose a model
 
-For work you hand over, use the cheapest model that fits the task. Pass the model and effort on every spawn.
+For work you hand over, use the cheapest model that fits the task. On every spawn, pass the model and effort its row gives.
 
 | Task | Model | Effort |
 |---|---|---|
 | Lookup, search, exploration, summaries, docs edits, running commands, simple fixes | Haiku | xhigh |
-| Code, tests, design | Sonnet | medium |
+| Code, tests, visual design | Sonnet | medium |
 | Debugging | Sonnet | high |
-| Review, architecture, planning | pass none | high |
+| Review, architecture, module design, planning | pass none | high |
 
 For the last row use `oh-my-claudecode:` code-reviewer, code-simplifier, critic, architect, planner or analyst: config sets their model. A model or effort the owner names replaces the table's; one named in a skill's text does not.
 

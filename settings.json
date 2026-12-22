@@ -1,7 +1,11 @@
 {
+  "skillListingBudgetFraction": 0.02,
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+  },
+  "attribution": {
+    "pr": "Generated with Claude Code (https://claude.com/claude-code)"
   },
   "permissions": {
     "allow": [
@@ -9,6 +13,10 @@
       "Grep",
       "Glob",
       "mcp__codegraph__*"
+    ],
+    "deny": [
+      "Read(//**/*.env)",
+      "Read(//**/*.env.*)"
     ],
     "defaultMode": "bypassPermissions"
   },
@@ -19,6 +27,17 @@
     "claude-haiku-5-5"
   ],
   "enforceAvailableModels": true,
+  "skillOverrides": {
+    "anthropic-skills:android-widget-builder": "off",
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:iphone-widget-builder": "off",
+    "anthropic-skills:pptx": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:xlsx": "off",
+    "research": "on",
+    "steward": "user-invocable-only",
+    "ship-local": "user-invocable-only"
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -101,7 +120,7 @@
   "outputStyle": "Owner",
   "modelSettings": {
     "claude-opus-5-6": {
-      "effortLevel": "medium",
+      "effortLevel": "high",
       "maxEffortLevel": "high"
     },
     "claude-sonnet-5-6": {
@@ -126,20 +145,5 @@
   "remoteControlAtStartup": true,
   "crossSessionInbound": "accept",
   "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true,
-  "skillListingBudgetFraction": 0.02,
-  "skillOverrides": {
-    "anthropic-skills:android-widget-builder": "off",
-    "anthropic-skills:docx": "off",
-    "anthropic-skills:iphone-widget-builder": "off",
-    "anthropic-skills:pptx": "off",
-    "anthropic-skills:pdf": "off",
-    "anthropic-skills:xlsx": "off",
-    "research": "on",
-    "steward": "user-invocable-only",
-    "ship-local": "user-invocable-only"
-  },
-  "attribution": {
-    "pr": "Generated with Claude Code (https://claude.com/claude-code)"
-  }
+  "agentPushNotifEnabled": true
 }

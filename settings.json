@@ -1,6 +1,7 @@
 {
   "env": {
-    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
   },
   "permissions": {
     "allow": [
@@ -25,7 +26,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/secret-guard.mjs\""
+            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/secret-guard.mjs\"",
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       },
@@ -82,7 +85,7 @@
     "oh-my-claudecode@omc": true,
     "cc-plugin-buddy@builtin": false,
     "cc-plugin-btw@builtin": true,
-    "cc-plugin-agents-md@builtin": false,
+    "cc-plugin-agents-md@builtin": true,
     "claude-platform@builtin": true,
     "cc-plugin-flag-gate@builtin": true,
     "plannotator-chat@synced": false
@@ -95,38 +98,27 @@
       }
     }
   },
-  "outputStyle": "Concise",
+  "outputStyle": "Owner",
   "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "medium"
-    },
-    "claude-haiku-5-5": {
-      "effortLevel": "xhigh"
-    },
-    "claude-sonnet-5-5": {
-      "effortLevel": "high",
-      "autoCompactWindow": 500000
+    "claude-opus-5-6": {
+      "effortLevel": "medium",
+      "maxEffortLevel": "high"
     },
     "claude-sonnet-5-6": {
       "effortLevel": "high"
+    },
+    "claude-haiku-5-5": {
+      "effortLevel": "xhigh"
     }
   },
   "awaySummaryEnabled": false,
   "dialogExpiry": "never",
-  "pluginConfigs": {
-    "cc-plugin-agents-md@builtin": {
-      "options": {
-        "instructionFiles": "claude-md"
-      }
-    }
-  },
   "autoUpdatesChannel": "latest",
   "prefersReducedMotion": false,
   "timeFormat": "24-hour",
   "skipDangerousModePermissionPrompt": true,
   "theme": "auto",
   "autoCompactEnabled": false,
-  "idleCompaction": true,
   "switchModelsOnFlag": true,
   "autoContinueAtUsageLimit": true,
   "fileCheckpointingEnabled": false,
@@ -134,5 +126,20 @@
   "remoteControlAtStartup": true,
   "crossSessionInbound": "accept",
   "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "skillListingBudgetFraction": 0.02,
+  "skillOverrides": {
+    "anthropic-skills:android-widget-builder": "off",
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:iphone-widget-builder": "off",
+    "anthropic-skills:pptx": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:xlsx": "off",
+    "research": "on",
+    "steward": "user-invocable-only",
+    "ship-local": "user-invocable-only"
+  },
+  "attribution": {
+    "pr": "Generated with Claude Code (https://claude.com/claude-code)"
+  }
 }

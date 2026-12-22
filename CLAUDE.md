@@ -2,23 +2,30 @@
 
 @~/.config/opencode/AGENTS.md
 
-That file holds the rules for every harness; this one adds only what Claude Code alone does: handing work to subagents.
+Shared rules live in that file, always; this one holds only what is specific to Claude Code. Put a new rule here only if OpenCode could not follow it.
 
 ## Hand work to subagents
 
 The main session decides, checks and talks to the owner; subagents do the work that builds something. Hand over any step that produces code, or that needs more than one tool call whose output must be read. Keep for the main session: prose and config edits, one-off commands, and questions to the owner.
 
-- Write each brief to stand alone, with the paths and facts the subagent needs.
+- Write each brief to stand alone, with the paths and facts the subagent needs. Explore and Plan agents start without these rules, so put any rule they must follow in the brief.
 - Ask for a reply under 150 words: the conclusion, with paths and evidence, plus an "Open questions" list.
 - Turn each open question into a question to the owner.
-- Send a brief that writes a file to a general-purpose agent; Explore agents are read-only.
+- Send a brief that writes a file to an agent that can write: executor, test-engineer, designer, writer or general-purpose.
 
 ## Choose a model
 
-Use only Haiku and Sonnet, the cheapest that fits the task.
+For work you hand over, use the cheapest model that fits the task. Pass the model and effort on every spawn.
 
 | Task | Model | Effort |
 |---|---|---|
 | Lookup, search, exploration, summaries, docs edits, running commands, simple fixes | Haiku | xhigh |
 | Code, tests, design | Sonnet | medium |
-| Review, architecture, planning, debugging | Sonnet | high |
+| Debugging | Sonnet | high |
+| Review, architecture, planning | pass none | high |
+
+For the last row use `oh-my-claudecode:` code-reviewer, code-simplifier, critic, architect, planner or analyst: config sets their model. A model or effort the owner names replaces the table's; one named in a skill's text does not.
+
+## End OMC modes
+
+Once an OMC mode (autopilot, ralph, ultragoal, team) is verified or blocked, run `/oh-my-claudecode:cancel`. Until then its Stop hook keeps restarting the work.

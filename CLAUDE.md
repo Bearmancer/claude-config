@@ -13,4 +13,12 @@ The main session decides, checks and talks to the owner; subagents do the work t
 - Turn each open question into a question to the owner.
 - Send a brief that writes a file to a general-purpose agent; Explore agents are read-only.
 
-Config sets the agent models. Pass `model` or `effort` on a spawn only when the owner asks for one.
+## Choose a model
+
+Use only Haiku and Sonnet, the cheapest that fits the task.
+
+| Task | Model | Effort |
+|---|---|---|
+| Lookup, search, exploration, summaries, docs edits, running commands, simple fixes | Haiku | xhigh |
+| Code, tests, design | Sonnet | medium |
+| Review, architecture, planning, debugging | Sonnet | high |

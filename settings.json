@@ -96,13 +96,28 @@
     "oh-my-claudecode@omc": true,
     "claude-platform@builtin": false,
     "mattpocock-skills@synced": false,
-    "ea@synced": false
+    "ea@synced": false,
+    "cc-plugin-buddy@builtin": false,
+    "cc-plugin-tips@builtin": true,
+    "cc-plugin-verbs@builtin": false,
+    "cc-plugin-title-mark@builtin": true,
+    "cc-plugin-agents-md@builtin": true,
+    "cc-plugin-you-should-know@builtin": true,
+    "cc-plugin-telemetry@builtin": false,
+    "cc-plugin-flag-gate@builtin": true,
+    "cc-plugin-privacy@builtin": false
   },
   "extraKnownMarketplaces": {
     "omc": {
       "source": {
         "source": "github",
         "repo": "yeachan-heo/oh-my-claudecode"
+      }
+    },
+    "addy-agent-skills": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/addyosmani/agent-skills.git"
       }
     }
   },

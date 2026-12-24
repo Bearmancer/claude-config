@@ -54,17 +54,28 @@ By title, open only, through `query`:
 ```
 
 - By number: `"q/where":["=",["fibery/public-id"],"42"]`.
+- A repo's open issues by label, oldest first: `"q/where":["q/and",["q/equals-ignoring-case?",["Dev/Project","Dev/Repo","Dev/Name"],"<repo>"],["=",["workflow/state","workflow/Final"],false],["q/in",["Dev/Labels","enum/name"],["needs-triage"]]],"q/order-by":[[["fibery/creation-date"],"q/asc"]]`. For issues with no label, the last clause is `["=",["q/count",["Dev/Labels","fibery/id"]],0]`.
 - In bodies and comments too, any state: `search` `{"query":"KEYWORDS","database":"Dev/Issue"}`.
+
+Read an issue whole, comments included, because older answers and findings live there. Select `"secret":["Dev/Description","Collaboration~Documents/secret"],"comments":{"q/from":"comments/comments","q/select":{"secret":"comment/document-secret","at":"fibery/creation-date"},"q/order-by":[[["fibery/creation-date"],"q/asc"]],"q/limit":50}`, then call `read_document` on each secret.
 
 ## Change an issue
 
 - State, labels, parent: `update_entities` `{"database":"Dev/Issue","entities":[{"fibery/id":"<id>","workflow/state":"Done","Dev/Labels":{"add":["ready-for-agent"],"remove":["needs-triage"]}}]}`
-- Progress, and anything a skill would post as a comment: rewrite the description in place, so it states the current position as if it had always said so.
+- Blocker: `"Dev/Blocked By":{"add":["<blocker id>"]}` in the same call. An issue is unblocked when every blocker is finished.
+- Progress, research findings, and anything a skill would post as a comment: rewrite the description in place, so it states the current position as if it had always said so.
   1. Get the secret with `query`: `"q/select":{"secret":["Dev/Description","Collaboration~Documents/secret"]}`.
   2. `read_document` `{"secret":"<secret>"}` returns one line per block, with block ids.
   3. `replace_document_blocks` `{"secret":"<secret>","blocks":[{"blockId":"<id>","content":"markdown"}]}`, one entry per block that changed. An empty description is one empty paragraph block: replace that.
 
 `update_entities` rejects rich text, so the description changes only this way.
+
+## Close a triaged request
+
+- Rejected: write the reason into the description, add the label wontfix, set the state Canceled. This replaces a skill's `.out-of-scope/` files. Search the wontfix issues before you triage a new request; when one matches, add anything new to it and delete the repeat. To reconsider one, reopen it and rewrite its description.
+- Already built: write where it lives into the description and set the state Done, without wontfix.
+
+A rejection lasts until its Project is purged. Before that purge, record one that still binds as a decision in the repo's docs.
 
 ## Record a spec
 
@@ -72,9 +83,19 @@ By title, open only, through `query`:
 
 A plan is the description of its issue. A Document's text is rewritten the same way as an issue's description.
 
+## Wayfinding operations
+
+- Map: an issue labelled `wayfinder:map`; the wayfinder skill's map body is its description.
+- Child ticket: an issue with `Dev/Parent Issue` set to the map and the label `wayfinder:<type>`.
+- Research ticket: its findings go in its own description, in place of a `research/<name>` branch.
+- Frontier: `query {"q/from":"Dev/Issue","q/select":{"id":"fibery/id","name":"Dev/Name","open":{"q/from":"Dev/Blocked By","q/select":{"n":"fibery/public-id"},"q/where":["=",["workflow/state","workflow/Final"],false],"q/limit":50}},"q/where":["q/and",["q/in",["Dev/Parent Issue","fibery/id"],["<map id>"]],["q/equals-ignoring-case?",["workflow/state","enum/name"],"Todo"]],"q/order-by":[[["fibery/rank"],"q/asc"]]}`; the first row with empty `open` wins.
+- Claim: state In Progress, the first write (no assignee field).
+- Resolve: write the answer into the ticket's description, set the state Done, then add to the map's description, under "Decisions so far", the ticket's title linked to its URL and a one-line gist.
+- Out of scope: state Canceled, then add to the map's description, under "Out of scope", the ticket's title linked to its URL and why.
+
 ## Purge
 
-Close finished work with the state Done. Delete an issue that is a duplicate or no longer applies: `delete_entities` `{"database":"Dev/Issue","ids":["<fibery/id>"]}`. The same call takes `Dev/Document`. The owner can restore a deleted entity from Trash.
+Close finished work with the state Done. Delete an issue that is a duplicate or no longer applies, except a rejected request: `delete_entities` `{"database":"Dev/Issue","ids":["<fibery/id>"]}`. The same call takes `Dev/Document`. The owner can restore a deleted entity from Trash.
 
 When every issue in a Project is finished, purge the Project with its issues through `execute_code`. The first run only reports; it refuses while any issue is open or the Project is empty.
 

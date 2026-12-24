@@ -22,6 +22,7 @@
 // A dump is allowed only when the whole command provably prints names only: `Get-ChildItem env: | Select-Object
 // -ExpandProperty Name`, `(Get-ChildItem env:).Name`, `gci env: | % Name`, `[Environment]::GetEnvironmentVariables().Keys`,
 // `env | cut -d= -f1`, `printenv | cut -d= -f1`, `env | sed 's/=.*//'`, `compgen -e` (each optionally `| sort`).
+// The Get-ChildItem forms also take one filter on the name: `Get-ChildItem env: | ? Name -match 'proxy' | % Name`.
 // Named access is a DENYLIST: reading a var is allowed unless its name looks like a secret: a token of the name
 // (split on _ - . and camelCase) is KEY(S), APIKEY, TOKEN(S), SECRET(S), PASSWORD, PASSWD, PASS, CREDENTIAL(S), AUTH,
 // AUTHORIZATION, COOKIE(S) or PAT, or the whole name ends with KEY, TOKEN, SECRET, PASSWORD, PASSWD, COOKIE, CREDENTIALS
@@ -66,12 +67,18 @@ function isSecretName(name) {
 // Whole-command names-only listings of the environment: the output holds variable names, never values.
 // Anchored on the entire command (an extra segment, redirect or tee makes it a dump again).
 const LIST_ENV = String.raw`(?:get-childitem|gci|ls|dir)\s+env:[\\/]?`;
+// Optional filter on the variable name, on one line: after a line break, "? Name" alone would pass every entry through,
+// as a bare "select" does, so select keeps its arguments on its own line too.
+// The text is a plain literal: no expansion, and no curly quotes, which also end a PowerShell string. A match pattern takes
+// no brackets or quantifiers, so it is always valid: the error for an invalid one can print the entry with its value.
+const NAME_TEST = String.raw`name[ \t]+-[ic]?(?:(?:not)?match[ \t]+(?:'[\w .^$|-]*'|"[\w .^|-]*"|\w+)|(?:(?:not)?like|eq|ne)[ \t]+(?:'[\w .*?-]*'|"[\w .*?-]*"|\w+))`;
+const NAME_FILTER = String.raw`(?:[ \t]*\|[ \t]*(?:\?|where(?:-object)?)[ \t]+(?:${NAME_TEST}|\{[ \t]*\$_\.${NAME_TEST}[ \t]*\}))?`;
 const SORT_TAIL = String.raw`(?:\s*\|\s*sort(?:-object)?(?:\s+-u(?:nique)?)?)?`;
 const GEVS_KEYS = String.raw`\[(?:system\.)?environment\]::getenvironmentvariables\(\s*(?:['"](?:process|user|machine)['"])?\s*\)\.keys`;
 const NAMES_ONLY = [
-  new RegExp(String.raw`^${LIST_ENV}\s*\|\s*select(?:-object)?\s+-(?:expandproperty|expand)\s+name${SORT_TAIL}$`, 'i'),
-  new RegExp(String.raw`^\(\s*${LIST_ENV}\s*\)\.name${SORT_TAIL}$`, 'i'),
-  new RegExp(String.raw`^${LIST_ENV}\s*\|\s*(?:%|foreach-object)\s+(?:-membername\s+)?name${SORT_TAIL}$`, 'i'),
+  new RegExp(String.raw`^${LIST_ENV}${NAME_FILTER}\s*\|\s*select(?:-object)?[ \t]+-(?:expandproperty|expand)[ \t]+name${SORT_TAIL}$`, 'i'),
+  new RegExp(String.raw`^\(\s*${LIST_ENV}${NAME_FILTER}\s*\)\.name${SORT_TAIL}$`, 'i'),
+  new RegExp(String.raw`^${LIST_ENV}${NAME_FILTER}\s*\|\s*(?:%|foreach-object)\s+(?:-membername\s+)?name${SORT_TAIL}$`, 'i'),
   new RegExp(String.raw`^${GEVS_KEYS}${SORT_TAIL}$`, 'i'),
   new RegExp(String.raw`^(?:env|printenv)\s*\|\s*cut\s+-d\s*['"]?=['"]?\s+-f\s*1${SORT_TAIL}$`, 'i'),
   new RegExp(String.raw`^(?:env|printenv)\s*\|\s*sed\s+(?:-e\s+)?(['"])s/=\.\*//\1${SORT_TAIL}$`, 'i'),
@@ -160,7 +167,7 @@ function guardGrep(ti, cwd) {
 
 const NOT_ALLOWED = (name) =>
   deny('Reading env var "' + name + '" is blocked: its name looks like a secret, key or credential (KEY, TOKEN, SECRET, PASSWORD, PASS, CREDENTIAL, AUTH, COOKIE, PAT, e.g. MY_API_KEY, GITHUB_TOKEN, DB_PASSWORD): do not print secret values. Other vars may be read by name; setting, deleting and true/false existence checks are allowed. Ask the owner.');
-const DUMP = deny('Dumping the environment is blocked because it would print secret values: do not print secret values. List names only, e.g. `Get-ChildItem env: | Select-Object -ExpandProperty Name`, `[Environment]::GetEnvironmentVariables().Keys`, `env | cut -d= -f1`, `compgen -e`; or read one non-secret var by name (PATH, PSModulePath, USERNAME).');
+const DUMP = deny('Dumping the environment is blocked because it would print secret values: do not print secret values. List names only, as its own command with nothing else in the call, e.g. `Get-ChildItem env: | Select-Object -ExpandProperty Name`, `Get-ChildItem env: | ? Name -match \'proxy\' | % Name`, `[Environment]::GetEnvironmentVariables().Keys`, `env | cut -d= -f1`, `compgen -e`; or read one non-secret var by name (PATH, PSModulePath, USERNAME).');
 const REG_ENV = deny('Reading the user environment from the registry is blocked: do not print secret values. List names with (Get-Item HKCU:\\Environment).Property; delete or set with reg delete / SetEnvironmentVariable.');
 const HK_ENV = String.raw`(?:HK(?:CU|EY_CURRENT_USER):?[\\/]*|HK(?:LM|EY_LOCAL_MACHINE)\b[^;&|\n]*?Session Manager[\\/]+)Environment\b`;
 const REG_ENV_READ = [

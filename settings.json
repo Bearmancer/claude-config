@@ -4,7 +4,7 @@
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
     "OMC_QUIET": "1",
-    "OMC_SKIP_HOOKS": "context-guard-stop",
+    "OMC_SKIP_HOOKS": "context-guard-stop,project-memory-posttool,workflow-drift-guard",
     "OMC_PREEMPTIVE_COMPACTION_WARNING_PERCENT": "100",
     "OMC_PREEMPTIVE_COMPACTION_CRITICAL_PERCENT": "100",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3"
@@ -52,6 +52,16 @@
             "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/secret-guard.mjs\"",
             "timeout": 10,
             "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit|mcp__plugin_oh-my-claudecode_t__ast_grep_replace",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/pr-guard.mjs\"",
+            "timeout": 10
           }
         ]
       }

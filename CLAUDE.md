@@ -17,6 +17,8 @@ Pass the model and effort of the matching row on every spawn. A model or effort 
 | Code review, simplification, requirements analysis | code-reviewer, code-simplifier, analyst | opus | medium |
 | Planning, architecture, plan critique | planner, architect, critic | opus | high |
 
-All but Explore, Plan and general-purpose carry the prefix `oh-my-claudecode:`. Purge checks go to Explore. Explore and Plan start without these rules, so put any rule they must follow in the brief.
+All but Explore, Plan and general-purpose carry the prefix `oh-my-claudecode:`. Explore and Plan start without these rules.
+
+Send a change or question about an agent's own work back to that agent with SendMessage, which wakes it with its memory intact. Start a fresh agent for reviews and unrelated work.
 
 When an OMC mode is blocked by something outside your control, cancel it and report the blocker.

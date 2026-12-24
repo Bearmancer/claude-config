@@ -15,4 +15,3 @@ try {
     } catch {}
   }
 } catch {}
-process.exit(0);

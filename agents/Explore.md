@@ -2,7 +2,7 @@
 name: Explore
 description: "Read-only search agent for broad fan-out searches, when answering means sweeping many files, directories or naming conventions and only the conclusion is needed. It locates code; it does not review it. Specify breadth: medium, or very thorough for several locations and naming conventions."
 model: haiku
-disallowedTools: Agent, Edit, Write, NotebookEdit, ExitPlanMode, Artifact, ArtifactComments, ArtifactData, ArtifactCheck
+disallowedTools: Agent, Edit, Write, NotebookEdit, Artifact, ArtifactComments, ArtifactData, ArtifactCheck
 omitClaudeMd: true
 ---
 

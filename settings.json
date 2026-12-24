@@ -3,10 +3,11 @@
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
-    "OMC_QUIET": "1"
-  },
-  "attribution": {
-    "pr": "Generated with Claude Code (https://claude.com/claude-code)"
+    "OMC_QUIET": "1",
+    "OMC_SKIP_HOOKS": "context-guard-stop",
+    "OMC_PREEMPTIVE_COMPACTION_WARNING_PERCENT": "100",
+    "OMC_PREEMPTIVE_COMPACTION_CRITICAL_PERCENT": "100",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3"
   },
   "permissions": {
     "allow": [
@@ -35,39 +36,18 @@
     "anthropic-skills:pptx": "off",
     "anthropic-skills:pdf": "off",
     "anthropic-skills:xlsx": "off",
-    "research": "on",
-    "steward": "user-invocable-only",
-    "ship-local": "user-invocable-only"
+    "steward": "user-invocable-only"
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Read|Grep|Edit|Write|MultiEdit|NotebookEdit",
+        "matcher": "Bash|PowerShell|Read|Grep",
         "hooks": [
           {
             "type": "command",
             "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/secret-guard.mjs\"",
             "timeout": 10,
             "onFailure": "block"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/bun-steer.mjs\""
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "codegraph.cmd prompt-hook"
           }
         ]
       }
@@ -93,9 +73,6 @@
       }
     ]
   },
-  "worktree": {
-    "baseRef": "fresh"
-  },
   "workflowKeywordTriggerEnabled": false,
   "statusLine": {
     "type": "command",
@@ -103,13 +80,9 @@
   },
   "enabledPlugins": {
     "oh-my-claudecode@omc": true,
-    "cc-plugin-buddy@builtin": false,
-    "cc-plugin-btw@builtin": true,
-    "cc-plugin-agents-md@builtin": true,
-    "claude-platform@builtin": true,
-    "cc-plugin-flag-gate@builtin": true,
-    "plannotator-chat@synced": false,
-    "matt-pocock-skills-for-duet@synced": false
+    "claude-platform@builtin": false,
+    "mattpocock-skills@synced": false,
+    "ea@synced": false
   },
   "extraKnownMarketplaces": {
     "omc": {
@@ -121,11 +94,7 @@
   },
   "modelSettings": {
     "claude-opus-5-6": {
-      "effortLevel": "medium",
       "maxEffortLevel": "high"
-    },
-    "claude-sonnet-5-6": {
-      "effortLevel": "medium"
     },
     "claude-haiku-5-5": {
       "effortLevel": "xhigh"
@@ -133,16 +102,11 @@
   },
   "awaySummaryEnabled": false,
   "dialogExpiry": "never",
-  "autoUpdatesChannel": "latest",
-  "prefersReducedMotion": false,
   "timeFormat": "24-hour",
   "skipDangerousModePermissionPrompt": true,
   "theme": "auto",
-  "autoCompactEnabled": false,
   "switchModelsOnFlag": true,
-  "autoContinueAtUsageLimit": true,
   "fileCheckpointingEnabled": false,
-  "teammateMode": "in-process",
   "remoteControlAtStartup": true,
   "crossSessionInbound": "accept",
   "inputNeededNotifEnabled": true,

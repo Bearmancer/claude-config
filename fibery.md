@@ -1,6 +1,6 @@
 # Fibery tracker reference
 
-Space `Dev`: Repo > Project > Issue. The calls below are complete, so make them directly. Repos, projects and issues change: read them live every time.
+Space `Dev`: Repo > Project > Issue. Repos, projects and issues change: read them live every time.
 
 ## Load
 
@@ -70,13 +70,13 @@ By title, open only, through `query`:
 
 `create_entities` `{"database":"Dev/Document","entities":[{"Dev/Name":"...","Dev/Doc Type":"Spec","Dev/Scope":"Specific","Dev/Projects":["<project id>"],"Dev/Related Issues":["<issue id>"],"Dev/Description":"markdown"}]}`
 
-A plan is the description of its issue. A Document's text is rewritten the same way as an issue's description. Once the work ships and its binding decisions are in the repo's docs, purge the spec.
+A plan is the description of its issue. A Document's text is rewritten the same way as an issue's description.
 
 ## Purge
 
 Close finished work with the state Done. Delete an issue that is a duplicate or no longer applies: `delete_entities` `{"database":"Dev/Issue","ids":["<fibery/id>"]}`. The same call takes `Dev/Document`. The owner can restore a deleted entity from Trash.
 
-Finished issues stay while their Project has open work. When every issue in a Project is finished, purge the Project with its issues through `execute_code`. The first run only reports; it refuses while any issue is open or the Project is empty.
+When every issue in a Project is finished, purge the Project with its issues through `execute_code`. The first run only reports; it refuses while any issue is open or the Project is empty.
 
 ```javascript
 const PROJECT = "<fibery/id of the Project>";

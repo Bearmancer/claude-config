@@ -39,7 +39,8 @@
     "anthropic-skills:pptx": "off",
     "anthropic-skills:pdf": "off",
     "anthropic-skills:xlsx": "off",
-    "steward": "user-invocable-only"
+    "steward": "user-invocable-only",
+    "ship-local": "user-invocable-only"
   },
   "hooks": {
     "PreToolUse": [

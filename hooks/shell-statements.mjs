@@ -118,6 +118,7 @@ function split(src, ps, out, start) {
     ({ s, line } = outer);
     // a substitution stays part of the word it is written in
     if (s.quoted || s.word !== null) add(src.slice(outer.from, to + 1));
+    else s.redirect = null; // <( ) and >( ) are themselves the target
   };
   // skips the heredoc bodies that start after the newline at i; a body is code only when a shell reads it
   const bodies = (i) => {

@@ -1,3 +1,3 @@
 #!/bin/sh
 # Git runs this before each commit, through core.hooksPath=hooks.
-node hooks/secret-guard.test.mjs && exec node hooks/pr-guard.test.mjs
+node hooks/secret-guard.test.mjs && node hooks/uv-guard.test.mjs && exec node hooks/pr-guard.test.mjs

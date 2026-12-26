@@ -1,15 +1,15 @@
-# Claude Code additions
+# Claude Code
 
 @~/.config/opencode/AGENTS.md
 
-Shared rules live in that file. This one holds only what OpenCode could not follow.
+That file holds the rules shared with OpenCode. The rest of this one applies to Claude Code only.
 
-## Workers
+## Subagents
 
-Pass the model and effort of the matching row on every spawn. A model or effort the owner names replaces the row; one named in a skill's or hook's text does not.
+Name the model and effort on every spawn, from the row that fits the work. A model or effort the owner names replaces the row. One named in a skill's or a hook's text does not.
 
-| Work | Worker | Model | Effort |
-|---|---|---|---|
+| Work | Agent type | Model | Effort |
+| --- | --- | --- | --- |
 | Lookup, search, exploration, summaries, purge checks | Explore | haiku | xhigh |
 | Docs edits, commands, mechanical fixes | general-purpose | haiku | xhigh |
 | Settled code within one module, tests, visual design | general-purpose | sonnet | medium |
@@ -17,6 +17,6 @@ Pass the model and effort of the matching row on every spawn. A model or effort 
 | Code review, simplification, requirements analysis | general-purpose | opus | medium |
 | Planning, architecture, plan critique | Plan | opus | high |
 
-Explore and Plan start without these rules.
+Explore and Plan start without these instructions, so a brief to either carries every rule it needs.
 
-Send a change or question about an agent's own work back to that agent with SendMessage, which wakes it with its memory intact. Start a fresh agent for reviews and unrelated work.
+Send a question or change about an agent's own work back to that agent with SendMessage, which wakes it with its memory intact. Start a fresh agent for a review and for unrelated work.

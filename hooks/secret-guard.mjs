@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // secret-guard: PreToolUse hook whose only goal is to never print secret values.
 //
 // Reads the PreToolUse JSON on stdin. Prints a deny JSON to refuse the call, prints nothing to allow.
@@ -54,7 +54,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HOME = 'c:/users/lance';
+const HOME = os.homedir().replace(/\\/g, '/').toLowerCase();
 // Env var names are judged by a denylist: a name is secret when one of its tokens (split on _ - . and camelCase)
 // is a secret word, or the whole name ends with one. Token-based, so PATH, PSModulePath, GIT_AUTHOR_NAME stay readable.
 const SECRET_TOKENS = new Set(['key', 'keys', 'apikey', 'token', 'tokens', 'secret', 'secrets', 'password', 'passwd', 'pass', 'credential', 'credentials', 'auth', 'authorization', 'cookie', 'cookies', 'pat']);
@@ -98,7 +98,7 @@ function expand(text) {
 function secretsDirs() {
   const o = process.env.SECRET_GUARD_DIR;
   if (o) return [normSlash(o).replace(/\/+$/, '')];
-  return [...new Set([HOME, normSlash(os.homedir())])].map((h) => h + '/.secrets');
+  return [HOME + '/.secrets'];
 }
 
 function resolvePath(p, cwd) {

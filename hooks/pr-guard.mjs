@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // pr-guard: PreToolUse hook that keeps main and master for pull requests. Claude Code runs it as a hook; OpenCode's
 // pr-guard plugin imports decide().
 //
@@ -453,9 +453,7 @@ export function decide(input) {
   const tool = input?.tool_name ?? '';
   const ti = input?.tool_input ?? {};
   const cwd = path.resolve(native(input?.cwd || '.'));
-  const editing = EDIT_TOOLS.has(tool) ? ti.file_path ?? ti.notebook_path :
-    // it rewrites files only with dryRun off, under its path or else the whole folder
-    tool.endsWith('ast_grep_replace') && String(ti.dryRun) === 'false' ? ti.path || '.' : null;
+  const editing = EDIT_TOOLS.has(tool) ? ti.file_path ?? ti.notebook_path : null;
   if (editing) {
     const files = collector(repos());
     files.write(path.resolve(cwd, native(editing)));

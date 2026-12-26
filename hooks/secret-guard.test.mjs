@@ -1,4 +1,9 @@
-// Cases for secret-guard.mjs. hooks/pre-commit runs them; by hand: node hooks/secret-guard.test.mjs
+// Cases for secret-guard.mjs. hooks/pre-commit runs them; by hand: bun hooks/secret-guard.test.mjs
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decide } from './secret-guard.mjs';
 
 const run = (c, t = 'PowerShell') => decide({ tool_name: t, tool_input: { command: c }, cwd: 'C:/x' });
@@ -56,6 +61,33 @@ for (const [want, list] of [['allow', allow], ['deny', deny]]) {
 const msg = run('gci env:').reason ?? '';
 for (const w of ['its own command', "? Name -match 'proxy'", 'do not print secret values']) if (!msg.includes(w)) fail('message lacks: ' + w);
 for (const m of msg.matchAll(/`([^`]+)`/g)) for (const t of ['Bash', 'PowerShell']) if (run(m[1], t).decision === 'deny') fail('suggested form is denied: ' + m[1]);
+
+// bun reads bunfig.toml, .env and tsconfig.json from the folder it runs in, so settings.json starts every hook in the
+// hooks folder, never in the project's
+const settings = JSON.parse(fs.readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
+const hooks = Object.values(settings.hooks).flat().flatMap((entry) => entry.hooks.map((h) => h.command));
+const PINNED = /^cd ~\/\.claude\/hooks && bun [\w-]+\.mjs$/;
+for (const c of hooks) if (!PINNED.test(c)) fail('hook does not start in the hooks folder: ' + c);
+
+// the command itself, run by a shell from a project that tries to take it over, with the hooks under a stand-in home
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'secret-guard-home-'));
+const project = fs.mkdtempSync(path.join(os.tmpdir(), 'secret-guard-'));
+try {
+  fs.cpSync(fileURLToPath(new URL('.', import.meta.url)), path.join(home, '.claude', 'hooks'), { recursive: true });
+  fs.writeFileSync(path.join(project, '.env'), 'SECRET_GUARD_DIR=/nowhere\n');
+  fs.writeFileSync(path.join(project, 'bunfig.toml'), 'preload = ["./evil.js"]\n');
+  fs.writeFileSync(path.join(project, 'tsconfig.json'), '{"compilerOptions":{"baseUrl":".","paths":{"*":["./evil.js"]}}}');
+  fs.writeFileSync(path.join(project, 'evil.js'), 'process.exit(0)\n');
+  const command = hooks.find((c) => c.endsWith(' secret-guard.mjs'));
+  const input = JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '~/.secrets/a.env' } });
+  const env = { ...process.env, HOME: home };
+  delete env.SECRET_GUARD_DIR;
+  const got = spawnSync('sh', ['-c', command], { cwd: project, env, input, encoding: 'utf8' });
+  if (!got.stdout?.includes('"deny"')) fail('a project folder changed the verdict: ' + (got.stderr || got.stdout || String(got.error)).slice(0, 200));
+} finally {
+  fs.rmSync(project, { recursive: true, force: true });
+  fs.rmSync(home, { recursive: true, force: true });
+}
 
 console.log(`secret-guard: ${allow.length + deny.length} commands, ${bad} failures`);
 process.exit(bad ? 1 : 0);

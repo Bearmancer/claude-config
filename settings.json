@@ -3,10 +3,6 @@
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
-    "OMC_QUIET": "1",
-    "OMC_SKIP_HOOKS": "context-guard-stop,project-memory-posttool,workflow-drift-guard",
-    "OMC_PREEMPTIVE_COMPACTION_WARNING_PERCENT": "100",
-    "OMC_PREEMPTIVE_COMPACTION_CRITICAL_PERCENT": "100",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3"
   },
   "attribution": {
@@ -49,7 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/secret-guard.mjs\"",
+            "command": "cd ~/.claude/hooks && bun secret-guard.mjs",
             "timeout": 10,
             "onFailure": "block"
           }
@@ -60,17 +56,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/uv-guard.mjs\"",
+            "command": "cd ~/.claude/hooks && bun uv-guard.mjs",
             "timeout": 10
           }
         ]
       },
       {
-        "matcher": "Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit|mcp__plugin_oh-my-claudecode_t__ast_grep_replace",
+        "matcher": "Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/pr-guard.mjs\"",
+            "command": "cd ~/.claude/hooks && bun pr-guard.mjs",
             "timeout": 10
           }
         ]
@@ -81,7 +77,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/question-steer.mjs\""
+            "command": "cd ~/.claude/hooks && bun question-steer.mjs"
           }
         ]
       }
@@ -91,19 +87,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hooks/purge-session.mjs\""
+            "command": "cd ~/.claude/hooks && bun purge-session.mjs"
           }
         ]
       }
     ]
   },
   "workflowKeywordTriggerEnabled": false,
-  "statusLine": {
-    "type": "command",
-    "command": "\"C:/Program Files/nodejs/node.exe\" \"C:/Users/Lance/.claude/hud/omc-hud.mjs\""
-  },
   "enabledPlugins": {
-    "oh-my-claudecode@omc": true,
     "claude-platform@builtin": false,
     "mattpocock-skills@synced": false,
     "ea@synced": false,
@@ -118,12 +109,6 @@
     "cc-plugin-privacy@builtin": false
   },
   "extraKnownMarketplaces": {
-    "omc": {
-      "source": {
-        "source": "github",
-        "repo": "yeachan-heo/oh-my-claudecode"
-      }
-    },
     "addy-agent-skills": {
       "source": {
         "source": "git",

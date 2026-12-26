@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // question-steer: Stop hook. Nudges prose questions and offers toward AskUserQuestion. Never blocks.
 import fs from 'node:fs';
 

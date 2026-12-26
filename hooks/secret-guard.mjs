@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // secret-guard: PreToolUse hook whose only goal is to never print secret values.
 //
 // Reads the PreToolUse JSON on stdin. Prints a deny JSON to refuse the call, prints nothing to allow.

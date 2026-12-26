@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // pr-guard: PreToolUse hook that keeps main and master for pull requests. Claude Code runs it as a hook; OpenCode's
 // pr-guard plugin imports decide().
 //

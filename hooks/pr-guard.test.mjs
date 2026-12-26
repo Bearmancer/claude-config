@@ -1,17 +1,24 @@
-// Cases for pr-guard.mjs. hooks/pre-commit runs them; by hand: node hooks/pr-guard.test.mjs
+// Cases for pr-guard.mjs. hooks/pre-commit runs them; by hand: bun hooks/pr-guard.test.mjs
 // The commands are only strings handed to decide(). The repos are throwaway ones under a fake home in the temp folder.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Git sets GIT_DIR and more while it runs a commit hook. Left in place, they would point the throwaway repos' git at
 // the real one.
 for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
 
-const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
-const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pr-guard-'))).replace(/\\/g, '/');
-process.env.HOME = process.env.USERPROFILE = home;
+// Bun reads the home folder once, at startup, so the cases run in a child that starts with a fake one.
+if (!process.env.PR_GUARD_TEST_HOME) {
+  const fake = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pr-guard-'))).replace(/\\/g, '/');
+  const env = { ...process.env, HOME: fake, USERPROFILE: fake, PR_GUARD_TEST_HOME: fake };
+  const run = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env, stdio: 'inherit' });
+  fs.rmSync(fake, { recursive: true, force: true, maxRetries: 3 });
+  process.exit(run.status ?? 1);
+}
+const home = process.env.PR_GUARD_TEST_HOME;
 const { decide } = await import('./pr-guard.mjs');
 
 const git = (dir, ...args) =>
@@ -66,8 +73,8 @@ try {
   check('deny', 'Write', { file_path: 'b.txt' }, main);
   check('deny', 'MultiEdit', { file_path: main.replace(/\//g, '\\') + '\\a.txt' }, plain);
   check('deny', 'NotebookEdit', { notebook_path: `${main}/n.ipynb` }, plain);
-  check('deny', 'mcp__plugin_oh-my-claudecode_t__ast_grep_replace', { path: main, dryRun: false }, plain);
-  check('allow', 'mcp__plugin_oh-my-claudecode_t__ast_grep_replace', { path: main }, plain);
+  check('deny', 'ast_grep_replace', { path: main, dryRun: false }, plain);
+  check('allow', 'ast_grep_replace', { path: main }, plain);
   check('allow', 'Read', { file_path: `${main}/a.txt` }, main);
   // a branch, a worktree, a detached head, a repo with no published main, no repo, the exempt config folder
   for (const dir of [feat, tree, detached, local, plain, config]) check('allow', 'Write', { file_path: `${dir}/a.txt` }, dir);
@@ -294,8 +301,7 @@ try {
   count++;
   if (performance.now() - from > 5000) { bad++; console.log(`FAIL slow: ${Math.round(performance.now() - from)} ms`); }
 } finally {
-  for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  // the parent removes the fake home
 }
 
 console.log(`pr-guard: ${count} cases, ${bad} failures`);

@@ -1,11 +1,11 @@
-// Cases for uv-guard.mjs. hooks/pre-commit runs them; by hand: node hooks/uv-guard.test.mjs
+// Cases for uv-guard.mjs. hooks/pre-commit runs them; by hand: bun hooks/uv-guard.test.mjs
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { decide } from './uv-guard.mjs';
 
 const allow = [
   'uv run app.py',
-  'uv run --no-project "C:/skills/omc.py" skills a b',
+  'uv run --no-project "C:/skills/tool.py" skills a b',
   'uv run --python 3.13 app.py',
   'uv run app.py --with cheese', // the script's own flag
   'uv run -m pytest -w x',

@@ -1,0 +1,1 @@
+# Empty on purpose. The hooks pass this file to --config, so that no project bunfig.toml loads.

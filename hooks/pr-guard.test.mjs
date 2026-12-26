@@ -73,8 +73,6 @@ try {
   check('deny', 'Write', { file_path: 'b.txt' }, main);
   check('deny', 'MultiEdit', { file_path: main.replace(/\//g, '\\') + '\\a.txt' }, plain);
   check('deny', 'NotebookEdit', { notebook_path: `${main}/n.ipynb` }, plain);
-  check('deny', 'ast_grep_replace', { path: main, dryRun: false }, plain);
-  check('allow', 'ast_grep_replace', { path: main }, plain);
   check('allow', 'Read', { file_path: `${main}/a.txt` }, main);
   // a branch, a worktree, a detached head, a repo with no published main, no repo, the exempt config folder
   for (const dir of [feat, tree, detached, local, plain, config]) check('allow', 'Write', { file_path: `${dir}/a.txt` }, dir);

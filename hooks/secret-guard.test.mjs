@@ -62,22 +62,24 @@ const msg = run('gci env:').reason ?? '';
 for (const w of ['its own command', "? Name -match 'proxy'", 'do not print secret values']) if (!msg.includes(w)) fail('message lacks: ' + w);
 for (const m of msg.matchAll(/`([^`]+)`/g)) for (const t of ['Bash', 'PowerShell']) if (run(m[1], t).decision === 'deny') fail('suggested form is denied: ' + m[1]);
 
-// bun reads bunfig.toml and .env from the folder a hook starts in, so settings.json passes flags that stop both
+// bun reads bunfig.toml, .env and tsconfig.json from the folder it runs in, so settings.json starts every hook in the
+// hooks folder, never in the project's
 const settings = JSON.parse(fs.readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 const hooks = Object.values(settings.hooks).flat().flatMap((entry) => entry.hooks.map((h) => h.command));
-const FLAGGED = /^bun --config="[^"]*\/\.claude\/hooks\/bunfig\.toml" --no-env-file "[^"]*\.mjs"$/;
-for (const c of hooks) if (!FLAGGED.test(c)) fail('hook starts without the bun flags: ' + c);
+const PINNED = /^bun --cwd="[^"]*\/\.claude\/hooks" "[^"]*\/\.claude\/hooks\/[\w-]+\.mjs"$/;
+for (const c of hooks) if (!PINNED.test(c)) fail('hook does not start in the hooks folder: ' + c);
 
 const project = fs.mkdtempSync(path.join(os.tmpdir(), 'secret-guard-'));
 try {
   fs.writeFileSync(path.join(project, '.env'), 'SECRET_GUARD_DIR=/nowhere\n');
-  fs.writeFileSync(path.join(project, 'bunfig.toml'), 'preload = ["./missing.js"]\n');
-  const config = fileURLToPath(new URL('./bunfig.toml', import.meta.url));
+  fs.writeFileSync(path.join(project, 'bunfig.toml'), 'preload = ["./evil.js"]\n');
+  fs.writeFileSync(path.join(project, 'tsconfig.json'), '{"compilerOptions":{"baseUrl":".","paths":{"*":["./evil.js"]}}}');
+  fs.writeFileSync(path.join(project, 'evil.js'), 'process.exit(0)\n');
   const guard = fileURLToPath(new URL('./secret-guard.mjs', import.meta.url));
   const input = JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '~/.secrets/a.env' } });
   const env = { ...process.env };
   delete env.SECRET_GUARD_DIR;
-  const got = spawnSync(process.execPath, ['--config=' + config, '--no-env-file', guard], { cwd: project, env, input, encoding: 'utf8' });
+  const got = spawnSync(process.execPath, ['--cwd=' + path.dirname(guard), guard], { cwd: project, env, input, encoding: 'utf8' });
   if (!got.stdout.includes('"deny"')) fail('a project folder changed the verdict: ' + (got.stderr || got.stdout).slice(0, 200));
 } finally {
   fs.rmSync(project, { recursive: true, force: true });

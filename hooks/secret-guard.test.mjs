@@ -66,23 +66,27 @@ for (const m of msg.matchAll(/`([^`]+)`/g)) for (const t of ['Bash', 'PowerShell
 // hooks folder, never in the project's
 const settings = JSON.parse(fs.readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 const hooks = Object.values(settings.hooks).flat().flatMap((entry) => entry.hooks.map((h) => h.command));
-const PINNED = /^bun --cwd="[^"]*\/\.claude\/hooks" "[^"]*\/\.claude\/hooks\/[\w-]+\.mjs"$/;
+const PINNED = /^cd ~\/\.claude\/hooks && bun [\w-]+\.mjs$/;
 for (const c of hooks) if (!PINNED.test(c)) fail('hook does not start in the hooks folder: ' + c);
 
+// the command itself, run by a shell from a project that tries to take it over, with the hooks under a stand-in home
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'secret-guard-home-'));
 const project = fs.mkdtempSync(path.join(os.tmpdir(), 'secret-guard-'));
 try {
+  fs.cpSync(fileURLToPath(new URL('.', import.meta.url)), path.join(home, '.claude', 'hooks'), { recursive: true });
   fs.writeFileSync(path.join(project, '.env'), 'SECRET_GUARD_DIR=/nowhere\n');
   fs.writeFileSync(path.join(project, 'bunfig.toml'), 'preload = ["./evil.js"]\n');
   fs.writeFileSync(path.join(project, 'tsconfig.json'), '{"compilerOptions":{"baseUrl":".","paths":{"*":["./evil.js"]}}}');
   fs.writeFileSync(path.join(project, 'evil.js'), 'process.exit(0)\n');
-  const guard = fileURLToPath(new URL('./secret-guard.mjs', import.meta.url));
+  const command = hooks.find((c) => c.endsWith(' secret-guard.mjs'));
   const input = JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '~/.secrets/a.env' } });
-  const env = { ...process.env };
+  const env = { ...process.env, HOME: home };
   delete env.SECRET_GUARD_DIR;
-  const got = spawnSync(process.execPath, ['--cwd=' + path.dirname(guard), guard], { cwd: project, env, input, encoding: 'utf8' });
-  if (!got.stdout.includes('"deny"')) fail('a project folder changed the verdict: ' + (got.stderr || got.stdout).slice(0, 200));
+  const got = spawnSync('sh', ['-c', command], { cwd: project, env, input, encoding: 'utf8' });
+  if (!got.stdout?.includes('"deny"')) fail('a project folder changed the verdict: ' + (got.stderr || got.stdout || String(got.error)).slice(0, 200));
 } finally {
   fs.rmSync(project, { recursive: true, force: true });
+  fs.rmSync(home, { recursive: true, force: true });
 }
 
 console.log(`secret-guard: ${allow.length + deny.length} commands, ${bad} failures`);

@@ -6,21 +6,26 @@ import path from "node:path";
 const SECRETS = path.join(os.homedir(), ".secrets");
 const END = String.raw`(?=$|[\\/\s"';|&)*,}\x60>])`;
 const SECRET_FILE = new RegExp(
-	String.raw`\.secrets\b|\.sec\w*\*|(?<!process|meta|\bbun|\bdeno)\.env(?:rc|(?!\.(?:example|sample|template))(?:\.[\w-]+)*)${END}`,
+	String
+		.raw`\.secrets\b|\.sec\w*\*|(?<!process|meta|\bbun|\bdeno)\.env(?:rc|(?!\.(?:example|sample|template))(?:\.[\w-]+)*)${END}`,
 	"i",
 );
-const META = /^(?:ls|dir|gci|get-childitem|test-path|test|\[|stat|file|du|mkdir|chmod|rm|remove-item|new-item|echo|printf|write-output|write-host|cd|set-location|pushd|git (?:add|commit|check-ignore|status|rm|mv|ls-files)|get-item|wc|grep -c|(?:cp|copy|copy-item)(?= (?![^\s]*(?:\.secrets|\.env(?!\.(?:example|sample|template))))))(?=\s|$)/i;
+const META =
+	/^(?:ls|dir|gci|get-childitem|test-path|test|\[|stat|file|du|mkdir|chmod|rm|remove-item|new-item|echo|printf|write-output|write-host|cd|set-location|pushd|git (?:add|commit|check-ignore|status|rm|mv|ls-files)|get-item|wc|grep -c|(?:cp|copy|copy-item)(?= (?![^\s]*(?:\.secrets|\.env(?!\.(?:example|sample|template))))))(?=\s|$)/i;
 const FILTERS = /^(?:wc|sort|measure-object|out-null|select-object|format-table)(?=\s|$)/i;
 const LOADS = /(--env-file[= ]|\bssh -i |(?:^|[;&|\n])\s*(?:source|\.) )["']?[^\s"';&|]+["']?/gi;
 const harmless = (command) =>
-	command.replace(LOADS, "$1").replace(/\d?>&\d/g, "").split(/&&|[;&|\n({<\x60]|\$\(/).map((part) => part.trim()).every(
-		(part) => !part || META.test(part) || (FILTERS.test(part) && !SECRET_FILE.test(part)),
-	);
+	command.replace(LOADS, "$1").replace(/\d?>&\d/g, "").split(/&&|[;&|\n({<\x60]|\$\(/).map((part) => part.trim())
+		.every(
+			(part) => !part || META.test(part) || (FILTERS.test(part) && !SECRET_FILE.test(part)),
+		);
 
-const WORDS = "KEY(?!BOARD)|TOKEN(?!IZ|S)|SECRET|PASS(?!ED|ING)|CREDENTIAL|CREDS|COOKIE|AUTH(?!OR)|(?<![A-Z])PAT(?![A-Z])|DATABASE_URL|WEBHOOK|JWT";
+const WORDS =
+	"KEY(?!BOARD)|TOKEN(?!IZ|S)|SECRET|PASS(?!ED|ING)|CREDENTIAL|CREDS|COOKIE|AUTH(?!OR)|(?<![A-Z])PAT(?![A-Z])|DATABASE_URL|WEBHOOK|JWT";
 const NAMED = [
 	new RegExp(
-		String.raw`(?:\$\{?env:|%(?=\w+%)|env:[\\/]?|(?:process|bun)\.env(?:\.|\[\s*\W)|\bENV(?:\[\s*\W|\{)|env\.get\(\W|environ\W{1,3}(?:get\(\W)?|getenv(?:ironmentvariable)?\(\s*["']|(?:printenv|declare -p)(?:\s+["']?\w+["']?)*?\s+["']?)\w*(?:${WORDS})\w*`,
+		String
+			.raw`(?:\$\{?env:|%(?=\w+%)|env:[\\/]?|(?:process|bun)\.env(?:\.|\[\s*\W)|\bENV(?:\[\s*\W|\{)|env\.get\(\W|environ\W{1,3}(?:get\(\W)?|getenv(?:ironmentvariable)?\(\s*["']|(?:printenv|declare -p)(?:\s+["']?\w+["']?)*?\s+["']?)\w*(?:${WORDS})\w*`,
 		"i",
 	),
 	new RegExp(String.raw`\$\{?[A-Z0-9_]*(?:${WORDS})[A-Z0-9_]*\b`),
@@ -32,9 +37,11 @@ const DUMPS = [
 	/getenvironmentvariables\(|getenvironmentvariable\(\s*\$|process\.env(?![.\[])|os\.environ(?!\[|\.get\()|\/proc\/[\w$]+\/environ|\$\{!|env:\$|\benv:[\\/]?\w*\*|win32_environment|wmic\s+environment|opensubkey\(\s*["']Environment|docker[ -]compose\b[^;|&\n]*\sconfig\b/i,
 	/(?:HK(?:CU|LM)|HKEY_\w+):?[\\/][^;|\n]*Environment\b/i,
 ];
-const FILTER = String.raw`(?: \| (?:\?|where|where-object) name -(?:(?:match|eq) ["']?[\w-]+["']?|like ["']?\*?[\w-]+\*?["']?))?`;
+const FILTER = String
+	.raw`(?: \| (?:\?|where|where-object) name -(?:(?:match|eq) ["']?[\w-]+["']?|like ["']?\*?[\w-]+\*?["']?))?`;
 const NAMES_ONLY = new RegExp(
-	String.raw`^(?:(?:gci|get-childitem|ls|dir) env:[\\/]?${FILTER} \| (?:%|foreach-object|select(?:-object)? -expandproperty) name|(?:gci|get-childitem) env: -name|\((?:gci|get-childitem) env:\)\.name|\[environment\]::getenvironmentvariables\(\)\.keys|compgen -e|(?:env|printenv) \| cut -d= -f1)(?: \| sort(?:-object)?)?$`,
+	String
+		.raw`^(?:(?:gci|get-childitem|ls|dir) env:[\\/]?${FILTER} \| (?:%|foreach-object|select(?:-object)? -expandproperty) name|(?:gci|get-childitem) env: -name|\((?:gci|get-childitem) env:\)\.name|\[environment\]::getenvironmentvariables\(\)\.keys|compgen -e|(?:env|printenv) \| cut -d= -f1)(?: \| sort(?:-object)?)?$`,
 	"i",
 );
 
@@ -54,12 +61,18 @@ export function decide(call) {
 	const { tool_name: tool, cwd } = call ?? {};
 	const input = call?.tool_input ?? {};
 	const home = /^(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%)(?=[\\/]|$)/i;
-	const resolve = (p) => path.resolve(cwd ?? ".", p.replace(home, () => os.homedir()).replace(/^\/([a-z])\//i, process.platform === "win32" ? "$1:/" : "$&"));
+	const resolve = (p) =>
+		path.resolve(
+			cwd ?? ".",
+			p.replace(home, () => os.homedir()).replace(/^\/([a-z])\//i, process.platform === "win32" ? "$1:/" : "$&"),
+		);
 	if (tool === "Read") {
 		const file = resolve(String(input.file_path ?? input.path ?? ""));
 		if (!SECRET_FILE.test(file)) return ALLOW;
 		try {
-			return deny(`Redacted view of ${file}:\n${redact(fs.readFileSync(file, "utf8"))}\nThe file itself stays unread`);
+			return deny(
+				`Redacted view of ${file}:\n${redact(fs.readFileSync(file, "utf8"))}\nThe file itself stays unread`,
+			);
 		} catch {
 			return deny(`Cannot read ${file}`);
 		}
@@ -67,7 +80,9 @@ export function decide(call) {
 	if (tool === "Grep") {
 		if (input.output_mode !== "content") return ALLOW;
 		const root = resolve(String(input.path || "."));
-		const holdsSecrets = path.join(SECRETS, path.sep).toLowerCase().startsWith(path.join(root, path.sep).toLowerCase());
+		const holdsSecrets = path.join(SECRETS, path.sep).toLowerCase().startsWith(
+			path.join(root, path.sep).toLowerCase(),
+		);
 		return holdsSecrets || SECRET_FILE.test(root) || SECRET_FILE.test(` ${input.glob ?? ""}`)
 			? deny("This search would show lines of a secrets file")
 			: ALLOW;
@@ -78,7 +93,10 @@ export function decide(call) {
 	if (SECRET_FILE.test(command.replace(LOADS, "$1")) && !harmless(command)) {
 		return deny("This would show or copy a secrets file. Use Read for a redacted view");
 	}
-	const rest = command.replace(/\b(?:test-path|remove-item)\s+env:[^\s;|&]+|(^|[;&|\n({]\s*)\$env:\w+\s*=(?!=)/gi, "$1");
+	const rest = command.replace(
+		/\b(?:test-path|remove-item)\s+env:[^\s;|&]+|(^|[;&|\n({]\s*)\$env:\w+\s*=(?!=)/gi,
+		"$1",
+	);
 	return [...NAMED, ...DUMPS].some((pattern) => pattern.test(rest))
 		? deny("This would show a secret variable. List names only with (gci env:).Name or compgen -e")
 		: ALLOW;
@@ -87,7 +105,11 @@ export function decide(call) {
 if (import.meta.main) {
 	const emit = ({ reason }) =>
 		process.stdout.write(JSON.stringify({
-			hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason },
+			hookSpecificOutput: {
+				hookEventName: "PreToolUse",
+				permissionDecision: "deny",
+				permissionDecisionReason: reason,
+			},
 		}));
 	let raw = "";
 	try {

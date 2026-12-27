@@ -1,5 +1,4 @@
 #!/bin/sh
-# Set up once per PC: git config --global core.hooksPath '~/.claude/hooks/git'
 while read -r _ _ ref _; do
 	case $ref in
 	refs/heads/main | refs/heads/master)

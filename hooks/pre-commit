@@ -1,3 +1,0 @@
-#!/bin/sh
-# Git runs this before each commit, through core.hooksPath=hooks.
-exec bun hooks/secret-guard.test.mjs

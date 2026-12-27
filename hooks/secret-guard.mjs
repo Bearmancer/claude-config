@@ -1,53 +1,4 @@
 #!/usr/bin/env bun
-// secret-guard: PreToolUse hook whose only goal is to never print secret values.
-//
-// Reads the PreToolUse JSON on stdin. Prints a deny JSON to refuse the call, prints nothing to allow.
-//
-// Secrets dir (~/.secrets):
-//  - Read of a file under it: denied; the reason carries a redacted view (key names, <set>/<empty>).
-//  - Grep: denied only when the search reaches the dir (path inside it, or an ancestor) AND
-//    output_mode is "content". files_with_matches and count print no values and are allowed.
-//  - Edit/Write/MultiEdit/NotebookEdit: allowed (writing prints nothing).
-//  - Bash/PowerShell (block-only; anything else that merely mentions .secrets is allowed):
-//      * readers on a secrets path: cat type more less head tail Get-Content gc grep egrep fgrep rg
-//        findstr Select-String sls base64 xxd od Format-Hex strings; sed/awk without in-place (-i);
-//        source or "." of the file when another statement prints (echo printf env set ...).
-//      * script engines (python node deno bun pwsh powershell ruby perl) whose code has the secrets
-//        path together with open/read/readFileSync/Get-Content/ReadAllText; bash/sh -c is re-checked.
-//      * copy/move OUT: cp copy Copy-Item cpi mv move Move-Item mi robocopy xcopy whose source is in
-//        the secrets dir and destination is outside it (copies inside the dir are allowed).
-//
-// Env vars (Bash/PowerShell): dumps (env, printenv, set, export -p, declare -x, Get-ChildItem env:,
-// GetEnvironmentVariables(), whole process.env / os.environ, `env > file`) are denied, because they print values.
-// A dump is allowed only when the whole command provably prints names only: `Get-ChildItem env: | Select-Object
-// -ExpandProperty Name`, `(Get-ChildItem env:).Name`, `gci env: | % Name`, `[Environment]::GetEnvironmentVariables().Keys`,
-// `env | cut -d= -f1`, `printenv | cut -d= -f1`, `env | sed 's/=.*//'`, `compgen -e` (each optionally `| sort`).
-// The Get-ChildItem forms also take one filter on the name: `Get-ChildItem env: | ? Name -match 'proxy' | % Name`.
-// Named access is a DENYLIST: reading a var is allowed unless its name looks like a secret: a token of the name
-// (split on _ - . and camelCase) is KEY(S), APIKEY, TOKEN(S), SECRET(S), PASSWORD, PASSWD, PASS, CREDENTIAL(S), AUTH,
-// AUTHORIZATION, COOKIE(S) or PAT, or the whole name ends with KEY, TOKEN, SECRET, PASSWORD, PASSWD, COOKIE, CREDENTIALS
-// (MY_API_KEY, GITHUB_TOKEN, DB_PASSWORD, githubToken blocked; PATH, PSModulePath, GIT_AUTHOR_NAME allowed).
-// In Bash only, $X/${X} is judged unless X is assigned in the same command. PowerShell plain $x is a local variable and ignored; in a Bash command that runs
-// powershell/pwsh, the code's own foreach/assigned $x are locals too.
-// Writes and deletes are allowed: `$env:X = ...` only when it starts a statement outside a string (any other
-// $env:X is judged, so `echo $env:X = 1` and "k=$env:X=1" are denied), SetEnvironmentVariable,
-// Remove-Item env:X, unset, reg delete, Test-Path env:X. A GetEnvironmentVariable('X') call is allowed
-// only as a boolean existence check: `$null -eq|-ne <call>`, `<call> -eq|-ne $null` (left edge at a
-// statement, paren or -and/-or/-not), `[bool]<call>`, `[string]::IsNullOrEmpty(<call>)`. Any other use of
-// the call (echo, Out-String, `$x = <call>; echo $x`) is judged as a read.
-// Registry reads of the user/system environment are denied: reg query|export|save, Get-ItemProperty(Value),
-// (Get-Item ...).GetValue(...), [Registry]::GetValue(...), OpenSubKey('Environment')...GetValue(...)
-// (names only, (Get-Item HKCU:\Environment).Property, stays allowed).
-// Every deny reason says "do not print secret values".
-//
-// Test-only override: SECRET_GUARD_DIR replaces the secrets dir.
-//
-// KNOWN LIMITS (casual/accidental leaks only, not a security boundary):
-//  - base64 or otherwise obfuscated commands, names built from strings, dynamic var names.
-//  - a script file that prints the environment or reads the secrets file, then is run.
-//  - readers fed by another command (ls ... | xargs cat), globs/vars that expand to the secrets path.
-//  - quoted/heredoc text is only approximated; an assignment "X=" anywhere in the command whitelists $X.
-//  - the %NAME% check needs 3+ name chars to avoid date/format strings.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -55,8 +6,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HOME = os.homedir().replace(/\\/g, "/").toLowerCase();
-// Env var names are judged by a denylist: a name is secret when one of its tokens (split on _ - . and camelCase)
-// is a secret word, or the whole name ends with one. Token-based, so PATH, PSModulePath, GIT_AUTHOR_NAME stay readable.
 const SECRET_TOKENS = new Set([
 	"key",
 	"keys",
@@ -83,13 +32,7 @@ function isSecretName(name) {
 	return n.split(/[_\-.]+/).some((t) => SECRET_TOKENS.has(t)) || SECRET_SUFFIX.test(String(name).toLowerCase());
 }
 
-// Whole-command names-only listings of the environment: the output holds variable names, never values.
-// Anchored on the entire command (an extra segment, redirect or tee makes it a dump again).
 const LIST_ENV = String.raw`(?:get-childitem|gci|ls|dir)\s+env:[\\/]?`;
-// Optional filter on the variable name, on one line: after a line break, "? Name" alone would pass every entry through,
-// as a bare "select" does, so select keeps its arguments on its own line too.
-// The text is a plain literal: no expansion, and no curly quotes, which also end a PowerShell string. A match pattern takes
-// no brackets or quantifiers, so it is always valid: the error for an invalid one can print the entry with its value.
 const NAME_TEST = String
 	.raw`name[ \t]+-[ic]?(?:(?:not)?match[ \t]+(?:'[\w .^$|-]*'|"[\w .^|-]*"|\w+)|(?:(?:not)?like|eq|ne)[ \t]+(?:'[\w .*?-]*'|"[\w .*?-]*"|\w+))`;
 const NAME_FILTER = String
@@ -199,7 +142,6 @@ function guardGrep(ti, cwd) {
 	return allow();
 }
 
-// ---------- shell checks ----------
 
 const NOT_ALLOWED = (name) =>
 	deny(
@@ -227,11 +169,7 @@ const REG_ENV_READ = [
 ];
 const GEV_CALL = String
 	.raw`(?:\[(?:System\.)?Environment\]::)?GetEnvironmentVariable\s*\(\s*(?:'[^']*'|"[^"]*")\s*(?:,\s*[^()]*)?\)`;
-// A newline starts a new statement only when the previous line does not continue (trailing backtick, comma or operator).
 const NL_STMT = String.raw`(?<![\`,|+*/=&-][ \t]*)\n`;
-// Existence checks whose result is a boolean: the value cannot reach output. Removed before the named-read scan.
-// The "call -ne $null" form needs a statement/paren/logical-operator boundary on its left (a comma list would make it an array).
-// [bool]<call> must end the expression (no pipe or member access after it), and stays on one line.
 const GEV_BOOL = [
 	new RegExp(
 		String
@@ -246,7 +184,6 @@ const GEV_BOOL = [
 ];
 const stripBoolChecks = (s) => GEV_BOOL.reduce((t, re) => t.replace(re, " "), s);
 
-// state of index idx of s: inside an open '...' or "..." string; inside an @{ ... } hashtable (a key there is printed)
 function scanTo(s, idx) {
 	let q = null;
 	const braces = [];
@@ -305,7 +242,6 @@ function bashView(cmd) {
 
 function envCheck(cmd, tool) {
 	if (NAMES_ONLY.some((re) => re.test(cmd.trim()))) return null;
-	// (a) dump forms
 	for (const raw of statementsView(cmd).split(/[;&|\n(){}`]+/)) {
 		const s = raw.trim().replace(/^(?:(?:then|do|else|elif|if|while|until|time|sudo|!)\s+)+/i, "");
 		if (/^(?:\S*[\\/])?(?:env|printenv)(?:\.exe)?(?:\s+-\S+)*(?:\s*(?:\d?>>?|&>)\s*\S+)*$/i.test(s)) return DUMP;
@@ -328,7 +264,6 @@ function envCheck(cmd, tool) {
 	if (/\$\{!/.test(cmd)) return DUMP;
 	if (/\$\{?env:[*?]/i.test(cmd)) return DUMP;
 
-	// PowerShell env: provider paths
 	for (
 		const m of cmd.matchAll(
 			/\b(?:get-childitem|gci|ls|dir|get-item|gi|get-content|gc|cat|type|cd|set-location|sl|push-location|pushd)\s+(?:-(?:path|literalpath)\s+)?['"]?env:[\\/]?([\w*?]*)/gi,
@@ -338,12 +273,9 @@ function envCheck(cmd, tool) {
 		if (isSecretName(m[1])) return NOT_ALLOWED(m[1]);
 	}
 
-	// registry reads of the user environment
 	if (REG_ENV_READ.some((re) => re.test(cmd))) return REG_ENV;
 
-	// (b) named access. Writes ($env:X = ...) and true/false existence checks are not reads.
 	const named = [];
-	// an assignment only counts when `$env:X =` starts a statement outside any string; `echo $env:X = 1` and "$env:X=1" print X
 	const assignAt = new Set();
 	for (
 		const m of cmd.matchAll(
@@ -375,7 +307,6 @@ function envCheck(cmd, tool) {
 			)
 		) assigned.add(m[1].toLowerCase());
 		for (const m of cmd.matchAll(/\bfor\s+([A-Za-z_]\w*)\s+in\b/g)) assigned.add(m[1].toLowerCase());
-		// code of powershell/pwsh -Command "..." is PowerShell: its own foreach/assigned vars are locals, not Bash vars
 		if (/\b(?:powershell|pwsh)(?:\.exe)?\b/i.test(cmd)) {
 			for (const m of cmd.matchAll(/\bforeach\s*\(\s*\$([A-Za-z_]\w*)\s+in\b/gi)) {
 				assigned.add(m[1].toLowerCase());

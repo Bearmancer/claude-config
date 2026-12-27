@@ -1,7 +1,9 @@
 #!/bin/sh
 # Set up once per PC: git config --global core.hooksPath '~/.claude/hooks/git'
 while read -r _ _ ref _; do
-  case $ref in
-    refs/heads/main | refs/heads/master) echo "Push to main blocked. Open a pull request." >&2; exit 1 ;;
-  esac
+	case $ref in
+	refs/heads/main | refs/heads/master)
+		echo "Push to main blocked. Open a pull request." >&2; exit 1
+		;;
+	esac
 done

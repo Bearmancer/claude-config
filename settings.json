@@ -17,7 +17,21 @@
     ],
     "deny": [
       "Read(//**/*.env)",
-      "Read(//**/*.env.*)"
+      "Read(//**/*.env.*)",
+      "Bash(pip install *)",
+      "Bash(pip3 install *)",
+      "Bash(* -m pip install *)",
+      "Bash(uv add *)",
+      "Bash(uv venv *)",
+      "Bash(uv run --with *)",
+      "Bash(uvx *)",
+      "PowerShell(pip install *)",
+      "PowerShell(pip3 install *)",
+      "PowerShell(* -m pip install *)",
+      "PowerShell(uv add *)",
+      "PowerShell(uv venv *)",
+      "PowerShell(uv run --with *)",
+      "PowerShell(uvx *)"
     ],
     "defaultMode": "bypassPermissions"
   },
@@ -52,16 +66,6 @@
         ]
       },
       {
-        "matcher": "Bash|PowerShell|Monitor",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cd ~/.claude/hooks && bun uv-guard.mjs",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "Edit|Write|NotebookEdit",
         "hooks": [
           {
@@ -77,7 +81,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd ~/.claude/hooks && bun question-steer.mjs"
+            "command": "cd ~/.claude/hooks && sh question-steer.sh"
           }
         ]
       }
@@ -87,7 +91,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd ~/.claude/hooks && bun purge-session.mjs"
+            "command": "cd ~/.claude/hooks && sh purge-session.sh"
           }
         ]
       }

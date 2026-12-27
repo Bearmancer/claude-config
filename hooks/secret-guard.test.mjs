@@ -66,7 +66,7 @@ for (const m of msg.matchAll(/`([^`]+)`/g)) for (const t of ['Bash', 'PowerShell
 // hooks folder, never in the project's
 const settings = JSON.parse(fs.readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 const hooks = Object.values(settings.hooks).flat().flatMap((entry) => entry.hooks.map((h) => h.command));
-const PINNED = /^cd ~\/\.claude\/hooks && bun [\w-]+\.mjs$/;
+const PINNED = /^cd ~\/\.claude\/hooks && (?:bun [\w-]+\.mjs|sh [\w-]+\.sh)$/;
 for (const c of hooks) if (!PINNED.test(c)) fail('hook does not start in the hooks folder: ' + c);
 
 // the command itself, run by a shell from a project that tries to take it over, with the hooks under a stand-in home

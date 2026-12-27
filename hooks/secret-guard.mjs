@@ -142,7 +142,6 @@ function guardGrep(ti, cwd) {
 	return allow();
 }
 
-
 const NOT_ALLOWED = (name) =>
 	deny(
 		"Reading env var \"" + name

@@ -40,6 +40,7 @@ const DUMPS = [
 	/getenvironmentvariables\(|getenvironmentvariable\(\s*\$|process\.env(?![.\[])|os\.environ(?!\[|\.get\()|\/proc\/[\w$]+\/environ|\$\{!(?!\w+\[[@*]\])|env:\$|\benv:[\\/]?\w*\*|win32_environment|wmic\s+environment|opensubkey\(\s*["']Environment|docker[ -]compose\b[^;|&\n]*\sconfig\b/i,
 	/(?:bun|import\.meta)\.env(?![.\[\w-])|deno\.env\.toObject\(|from os import [^\n;]*\benviron\b|\bENV\.(?:to_h|to_a|each|inspect)/i,
 	/\b(?:docker|kubectl|ssh)\b[^;|&\n]*\s(?:env|printenv)(?=\s*(?:$|[;|&\n"']))/i,
+	/\bgh\s+auth\s+(?:token\b|status\b[^;|&\n]*\s(?:-t\b|--show-token))|\bdotnet\s+user-secrets\s+list\b|\baws\s+configure\s+(?:export-credentials\b|get\s+[\w.]*(?:secret|token|key))/i,
 	/(?:HK(?:CU|LM)|HKEY_\w+):?[\\/][^;|\n]*Environment\b/i,
 ];
 const FILTER = String
@@ -106,7 +107,9 @@ export function decide(call) {
 		"$1",
 	);
 	return [...NAMED, ...DUMPS].some((pattern) => pattern.test(rest))
-		? deny("This would show a secret variable. List names only with (gci env:).Name or compgen -e")
+		? deny(
+			"This would show a secret variable or stored login. List variable names only with (gci env:).Name or compgen -e",
+		)
 		: ALLOW;
 }
 

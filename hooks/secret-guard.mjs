@@ -7,21 +7,24 @@ const SECRETS = path.join(os.homedir(), ".secrets");
 const END = String.raw`(?=$|[\\/\s"';|&)*,}\x60>])`;
 const SECRET_FILE = new RegExp(
 	String
-		.raw`\.secrets\b|\.sec\w*\*|(?<!process|meta|\bbun|\bdeno)\.env(?:rc|(?!\.(?:example|sample|template))(?:\.[\w-]+)*)${END}`,
+		.raw`\.secrets\b|\.sec\w*[*?]|\.\{[^}]*\benv\b|(?<!process|meta|\bbun|\bdeno)\.en(?:\w*[*?]|v(?:rc)?(?![._-](?:example|sample|template))(?:[._-][\w-]+)*~?${END})`,
 	"i",
 );
 const META =
-	/^(?:ls|dir|gci|get-childitem|test-path|test|\[|stat|file|du|mkdir|chmod|rm|remove-item|new-item|echo|printf|write-output|write-host|cd|set-location|pushd|git (?:add|commit|check-ignore|status|rm|mv|ls-files)|get-item|wc|grep -c|(?:cp|copy|copy-item)(?= (?![^\s]*(?:\.secrets|\.env(?!\.(?:example|sample|template))))))(?=\s|$)/i;
+	/^(?!.*--files0-from)(?:ls|dir|gci|get-childitem|get-item|test-path|test|\[\[?|fi|done|(?:source|\.)(?=\s*$)|stat|file(?!.* -\w*f\b)|du|wc|grep -[cq]|mkdir|chmod|touch|rm|remove-item|new-item|echo|printf|write-output|write-host|cd|set-location|pushd|git (?:(?:add|commit|status|log)(?!.* (?:-[a-z]*[vp][a-z]*|--verbose|--patch)(?: |$))|check-ignore|rm|mv|ls-files|push|pull)|(?:cp|copy|copy-item)(?=(?: -f| -force)? (?!-|\S*(?:\.secrets|\.env(?!\.(?:example|sample|template))))\S+ [^\s-]\S*$))(?=\s|$)/i;
 const FILTERS = /^(?:wc|sort|measure-object|out-null|select-object|format-table)(?=\s|$)/i;
-const LOADS = /(--env-file[= ]|\bssh -i |(?:^|[;&|\n])\s*(?:source|\.) )["']?[^\s"';&|]+["']?/gi;
+const LOADS = /(--env-file[= ]|(?:^|[;&|\n(]|\bthen )\s*(?:source|\.|ssh -i) )["']?(?!\$\()[^\s"';&|()<>\x60]+["']?/gi;
+const MESSAGES =
+	/"\$\(cat <<'(\w+)'\r?\n[\s\S]*?\r?\n\1\r?\n\s*\)"|(?<=\b(?:git|gh) [^;&|\n]*(?:-[a-z]*m|--message|--body|--title)[ =])(?:"[^"$\x60]*"|'[^']*')/g;
 const harmless = (command) =>
-	command.replace(LOADS, "$1").replace(/\d?>&\d/g, "").split(/&&|[;&|\n({<\x60]|\$\(/).map((part) => part.trim())
-		.every(
-			(part) => !part || META.test(part) || (FILTERS.test(part) && !SECRET_FILE.test(part)),
-		);
+	command.replace(LOADS, "$1").replace(/\d?>&\d|&(?=>)/g, "").split(/&&|[;&|\n({<\x60]|\$\(/).map((part) =>
+		part.trim().replace(/^(?:if|then|else|do)\b\s*/, "")
+	).every(
+		(part) => !part || META.test(part) || (FILTERS.test(part) && !SECRET_FILE.test(part)),
+	);
 
 const WORDS =
-	"KEY(?!BOARD)|TOKEN(?!IZ|S)|SECRET|PASS(?!ED|ING)|CREDENTIAL|CREDS|COOKIE|AUTH(?!OR)|(?<![A-Z])PAT(?![A-Z])|DATABASE_URL|WEBHOOK|JWT";
+	"KEY(?!BOARD)|TOKEN(?!IZ|S)|SECRET|PASS(?!ED|ING)|CREDENTIAL|CREDS|COOKIE|AUTH(?!OR|_SOCK)|(?<![A-Z])PAT(?![A-Z])|DATABASE_URL|WEBHOOK|JWT";
 const NAMED = [
 	new RegExp(
 		String
@@ -32,9 +35,11 @@ const NAMED = [
 	/\$\{?\w+_(?:key|token|secret|password|pass|pat)\b/i,
 ];
 const DUMPS = [
-	/(?:^|[;&|\n({]|-c\s+["']|cmd\s+\/c\s+["']?|\bssh\s+[\w.@-]+\s+["']?)\s*(?:(?:sudo|command|time|nohup|then|do)\s+|(?:\/usr)?\/bin\/)*(?:env(?: -0)?|printenv(?: -0)?|set|export(?: -p)?|(?:declare|typeset)(?: -[px]+)?)\s*(?:$|\d?>|[;&|\n)}#'"])/i,
+	/(?:^|[;&|\n({]|-c\s+["']|cmd\s+\/c\s+["']?)\s*(?:(?:sudo|command|time|nohup|then|do)\s+|(?:\/usr)?\/bin\/)*(?:env(?: -0| --null| -u \w+)*|printenv(?: -0)?|set|export(?: -p)?|(?:declare|typeset)(?: -[px]+)?)\s*(?:$|\d?>|[;&|\n)}#'"])/i,
 	/\b(?:gci|ls|dir|get-childitem|get-item|gi|get-content|gc|cat|type|cd|sl|set-location|pushd)\s+(?:-\S+\s+)*["']?env:[\\/]?(?:$|[\s;|&)*"'$])/i,
-	/getenvironmentvariables\(|getenvironmentvariable\(\s*\$|process\.env(?![.\[])|os\.environ(?!\[|\.get\()|\/proc\/[\w$]+\/environ|\$\{!|env:\$|\benv:[\\/]?\w*\*|win32_environment|wmic\s+environment|opensubkey\(\s*["']Environment|docker[ -]compose\b[^;|&\n]*\sconfig\b/i,
+	/getenvironmentvariables\(|getenvironmentvariable\(\s*\$|process\.env(?![.\[])|os\.environ(?!\[|\.get\()|\/proc\/[\w$]+\/environ|\$\{!(?!\w+\[[@*]\])|env:\$|\benv:[\\/]?\w*\*|win32_environment|wmic\s+environment|opensubkey\(\s*["']Environment|docker[ -]compose\b[^;|&\n]*\sconfig\b/i,
+	/(?:bun|import\.meta)\.env(?![.\[\w-])|deno\.env\.toObject\(|from os import [^\n;]*\benviron\b|\bENV\.(?:to_h|to_a|each|inspect)/i,
+	/\b(?:docker|kubectl|ssh)\b[^;|&\n]*\s(?:env|printenv)(?=\s*(?:$|[;|&\n"']))/i,
 	/(?:HK(?:CU|LM)|HKEY_\w+):?[\\/][^;|\n]*Environment\b/i,
 ];
 const FILTER = String
@@ -52,7 +57,7 @@ function redact(text) {
 	if (text.includes("-----BEGIN")) return "<holds a private key>";
 	return text.split(/\r?\n/).map((line) => {
 		const pair = line.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]{0,63}|[a-z_][a-z0-9_]{0,63})\s*=(?!=)\s*(.*)$/);
-		if (!pair) return line.trim() ? "<redacted line>" : "";
+		if (!pair || !pair[2]) return line.trim() ? "<redacted line>" : "";
 		return `${pair[1]}=${pair[2].replace(/^(["'])(.*)\1$/, "$2").trim() ? "<set>" : "<empty>"}`;
 	}).join("\n");
 }
@@ -63,11 +68,11 @@ export function decide(call) {
 	const home = /^(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%)(?=[\\/]|$)/i;
 	const resolve = (p) =>
 		path.resolve(
-			cwd ?? ".",
+			String(cwd ?? "."),
 			p.replace(home, () => os.homedir()).replace(/^\/([a-z])\//i, process.platform === "win32" ? "$1:/" : "$&"),
 		);
 	if (tool === "Read") {
-		const file = resolve(String(input.file_path ?? input.path ?? ""));
+		const file = resolve(String(input.file_path ?? input.path ?? "").replace(/(?:::\$DATA|(?<=\w)\.+)$/i, ""));
 		if (!SECRET_FILE.test(file)) return ALLOW;
 		try {
 			return deny(
@@ -88,9 +93,12 @@ export function decide(call) {
 			: ALLOW;
 	}
 	if (tool !== "Bash" && tool !== "PowerShell") return ALLOW;
-	const command = String(input.command ?? "").trim();
+	const command = String(input.command ?? "").trim().replace(/^\s*#.*$/gm, "").replace(/\n{2,}/g, "\n").replace(
+		/\$\{HOME\}/g,
+		"$HOME",
+	).replace(MESSAGES, "x").trim();
 	if (NAMES_ONLY.test(command)) return ALLOW;
-	if (SECRET_FILE.test(command.replace(LOADS, "$1")) && !harmless(command)) {
+	if ((SECRET_FILE.test(command.replace(LOADS, "$1")) || /\.secrets\b/i.test(cwd ?? "")) && !harmless(command)) {
 		return deny("This would show or copy a secrets file. Use Read for a redacted view");
 	}
 	const rest = command.replace(

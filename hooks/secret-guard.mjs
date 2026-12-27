@@ -1,494 +1,100 @@
 #!/usr/bin/env bun
-
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const HOME = os.homedir().replace(/\\/g, "/").toLowerCase();
-const SECRET_TOKENS = new Set([
-	"key",
-	"keys",
-	"apikey",
-	"token",
-	"tokens",
-	"secret",
-	"secrets",
-	"password",
-	"passwd",
-	"pass",
-	"credential",
-	"credentials",
-	"auth",
-	"authorization",
-	"cookie",
-	"cookies",
-	"pat",
-]);
-const SECRET_SUFFIX = /(?:key|token|secret|password|passwd|cookie|credentials)$/;
-function isSecretName(name) {
-	const n = String(name).replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
-		.toLowerCase();
-	return n.split(/[_\-.]+/).some((t) => SECRET_TOKENS.has(t)) || SECRET_SUFFIX.test(String(name).toLowerCase());
-}
-
-const LIST_ENV = String.raw`(?:get-childitem|gci|ls|dir)\s+env:[\\/]?`;
-const NAME_TEST = String
-	.raw`name[ \t]+-[ic]?(?:(?:not)?match[ \t]+(?:'[\w .^$|-]*'|"[\w .^|-]*"|\w+)|(?:(?:not)?like|eq|ne)[ \t]+(?:'[\w .*?-]*'|"[\w .*?-]*"|\w+))`;
-const NAME_FILTER = String
-	.raw`(?:[ \t]*\|[ \t]*(?:\?|where(?:-object)?)[ \t]+(?:${NAME_TEST}|\{[ \t]*\$_\.${NAME_TEST}[ \t]*\}))?`;
-const SORT_TAIL = String.raw`(?:\s*\|\s*sort(?:-object)?(?:\s+-u(?:nique)?)?)?`;
-const GEVS_KEYS = String
-	.raw`\[(?:system\.)?environment\]::getenvironmentvariables\(\s*(?:['"](?:process|user|machine)['"])?\s*\)\.keys`;
-const NAMES_ONLY = [
-	new RegExp(
-		String
-			.raw`^${LIST_ENV}${NAME_FILTER}\s*\|\s*select(?:-object)?[ \t]+-(?:expandproperty|expand)[ \t]+name${SORT_TAIL}$`,
-		"i",
-	),
-	new RegExp(String.raw`^\(\s*${LIST_ENV}${NAME_FILTER}\s*\)\.name${SORT_TAIL}$`, "i"),
-	new RegExp(
-		String.raw`^${LIST_ENV}${NAME_FILTER}\s*\|\s*(?:%|foreach-object)\s+(?:-membername\s+)?name${SORT_TAIL}$`,
-		"i",
-	),
-	new RegExp(String.raw`^${GEVS_KEYS}${SORT_TAIL}$`, "i"),
-	new RegExp(String.raw`^(?:env|printenv)\s*\|\s*cut\s+-d\s*['"]?=['"]?\s+-f\s*1${SORT_TAIL}$`, "i"),
-	new RegExp(String.raw`^(?:env|printenv)\s*\|\s*sed\s+(?:-e\s+)?(['"])s/=\.\*//\1${SORT_TAIL}$`, "i"),
-	new RegExp(String.raw`^compgen\s+-e${SORT_TAIL}$`, "i"),
-];
-
-const normSlash = (s) => String(s).replace(/\\/g, "/").toLowerCase();
-
-function expand(text) {
-	let s = normSlash(text);
-	s = s.replace(/\$\{?env:(?:userprofile|home)\}?|%userprofile%|\$\{home\}|\$home(?![\w])/g, HOME);
-	s = s.replace(/(^|[^a-z0-9])\/(?:mnt\/)?c\/users\//g, "$1c:/users/");
-	s = s.replace(/(^|[\s"'=(:])~(?=\/|$|[\s"'])/g, "$1" + HOME);
-	return s;
-}
-
-function secretsDirs() {
-	const o = process.env.SECRET_GUARD_DIR;
-	if (o) return [normSlash(o).replace(/\/+$/, "")];
-	return [HOME + "/.secrets"];
-}
-
-function resolvePath(p, cwd) {
-	let s = expand(p || "");
-	if (!/^[a-z]:\//.test(s) && !s.startsWith("/") && cwd) s = expand(cwd) + "/" + s;
-	return path.posix.normalize(s).replace(/\/+$/, "");
-}
-
-const under = (p, d) => p === d || p.startsWith(d + "/");
-const isUnderSecrets = (p) => secretsDirs().some((d) => under(p, d));
-const isAncestor = (p, d) => d.startsWith(p + "/");
-
-function mentions(text) {
-	const s = expand(text);
-	return s.includes(".secrets") || secretsDirs().some((d) => s.includes(d));
-}
-
-export function redact(text) {
-	return String(text)
-		.split(/\r?\n/)
-		.map((line) => {
-			if (/^\s*$/.test(line) || /^\s*#/.test(line) || /^\s*\[[^\]]*\]\s*$/.test(line)) return line;
-			const m = line.match(/^(\s*(?:export\s+)?[A-Za-z0-9_.-]+\s*=)(.*)$/);
-			if (m) {
-				const v = m[2].trim().replace(/^(['"])(.*)\1$/, "$2").trim();
-				return m[1] + (v === "" || v === "<>" ? "<empty>" : "<set>");
-			}
-			return "<redacted line>";
-		})
-		.join("\n");
-}
-
-const allow = () => ({ decision: "allow" });
-const deny = (reason) => ({ decision: "deny", reason });
-
-function guardRead(p, cwd) {
-	if (!p) return allow();
-	const r = resolvePath(p, cwd);
-	if (!isUnderSecrets(r)) return allow();
-	let content;
-	try {
-		const real = fs.existsSync(p) ? p : r;
-		if (fs.statSync(real).isDirectory()) {
-			return deny(
-				"That is the secrets directory: do not print secret values. List it with ls/dir; read a file with Read for a redacted view.",
-			);
-		}
-		content = fs.readFileSync(real, "utf8");
-	} catch {
-		return deny("Secrets file not found or unreadable (do not print secret values): " + p);
-	}
-	return deny(
-		"Reading the secrets dir is blocked (do not print secret values); here is the redacted view of " + p
-			+ " (values hidden: <set> / <empty>):\n"
-			+ redact(content),
-	);
-}
-
-function guardGrep(ti, cwd) {
-	if (ti.output_mode !== "content") return allow();
-	const p = ti.path || cwd;
-	if (!p) return allow();
-	const r = resolvePath(p, cwd);
-	if (isUnderSecrets(r) || secretsDirs().some((d) => isAncestor(r, d))) {
-		return deny(
-			"Grep in content mode would print lines from the secrets dir: do not print secret values. Use files_with_matches/count, or narrow path to your project directory.",
-		);
-	}
-	return allow();
-}
-
-const NOT_ALLOWED = (name) =>
-	deny(
-		"Reading env var \"" + name
-			+ "\" is blocked: its name looks like a secret, key or credential (KEY, TOKEN, SECRET, PASSWORD, PASS, CREDENTIAL, AUTH, COOKIE, PAT, e.g. MY_API_KEY, GITHUB_TOKEN, DB_PASSWORD): do not print secret values. Other vars may be read by name; setting, deleting and true/false existence checks are allowed. Ask the owner.",
-	);
-const DUMP = deny(
-	"Dumping the environment is blocked because it would print secret values: do not print secret values. List names only, as its own command with nothing else in the call, e.g. `Get-ChildItem env: | Select-Object -ExpandProperty Name`, `Get-ChildItem env: | ? Name -match 'proxy' | % Name`, `[Environment]::GetEnvironmentVariables().Keys`, `env | cut -d= -f1`, `compgen -e`; or read one non-secret var by name (PATH, PSModulePath, USERNAME).",
+const SECRETS = path.join(os.homedir(), ".secrets");
+const END = String.raw`(?=$|[\\/\s"';|&)*,}\x60>])`;
+const SECRET_FILE = new RegExp(
+	String.raw`\.secrets\b|\.sec\w*\*|(?<!process|meta|\bbun|\bdeno)\.env(?:rc|(?!\.(?:example|sample|template))(?:\.[\w-]+)*)${END}`,
+	"i",
 );
-const REG_ENV = deny(
-	"Reading the user environment from the registry is blocked: do not print secret values. List names with (Get-Item HKCU:\\Environment).Property; delete or set with reg delete / SetEnvironmentVariable.",
-);
-const HK_ENV = String
-	.raw`(?:HK(?:CU|EY_CURRENT_USER):?[\\/]*|HK(?:LM|EY_LOCAL_MACHINE)\b[^;&|\n]*?Session Manager[\\/]+)Environment\b`;
-const REG_ENV_READ = [
-	new RegExp(String.raw`\breg(?:\.exe)?\s+(?:query|export|save)\b[^;&|\n]*\b${HK_ENV}`, "i"),
-	new RegExp(String.raw`\b(?:get-itemproperty(?:value)?|gp|gpv)\b[^;&|\n]*\b${HK_ENV}`, "i"),
+const META = /^(?:ls|dir|gci|get-childitem|test-path|test|\[|stat|file|du|mkdir|chmod|rm|remove-item|new-item|echo|printf|write-output|write-host|cd|set-location|pushd|git (?:add|commit|check-ignore|status|rm|mv|ls-files)|get-item|wc|grep -c|(?:cp|copy|copy-item)(?= (?![^\s]*(?:\.secrets|\.env(?!\.(?:example|sample|template))))))(?=\s|$)/i;
+const FILTERS = /^(?:wc|sort|measure-object|out-null|select-object|format-table)(?=\s|$)/i;
+const LOADS = /(--env-file[= ]|\bssh -i |(?:^|[;&|\n])\s*(?:source|\.) )["']?[^\s"';&|]+["']?/gi;
+const harmless = (command) =>
+	command.replace(LOADS, "$1").replace(/\d?>&\d/g, "").split(/&&|[;&|\n({<\x60]|\$\(/).map((part) => part.trim()).every(
+		(part) => !part || META.test(part) || (FILTERS.test(part) && !SECRET_FILE.test(part)),
+	);
+
+const WORDS = "KEY(?!BOARD)|TOKEN(?!IZ|S)|SECRET|PASS(?!ED|ING)|CREDENTIAL|CREDS|COOKIE|AUTH(?!OR)|(?<![A-Z])PAT(?![A-Z])|DATABASE_URL|WEBHOOK|JWT";
+const NAMED = [
 	new RegExp(
-		String.raw`\b(?:get-item|gi)\b[^;\n]*\b${HK_ENV}[^;\n]*\|\s*(?:get-itemproperty(?:value)?|gp|gpv)\b`,
+		String.raw`(?:\$\{?env:|%(?=\w+%)|env:[\\/]?|(?:process|bun)\.env(?:\.|\[\s*\W)|\bENV(?:\[\s*\W|\{)|env\.get\(\W|environ\W{1,3}(?:get\(\W)?|getenv(?:ironmentvariable)?\(\s*["']|(?:printenv|declare -p)(?:\s+["']?\w+["']?)*?\s+["']?)\w*(?:${WORDS})\w*`,
 		"i",
 	),
-	new RegExp(String.raw`Registry\]::GetValue\s*\([^)]*?\b${HK_ENV}`, "i"),
-	new RegExp(String.raw`\b${HK_ENV}[\s\S]*\.\s*GetValue\s*\(`, "i"),
-	new RegExp(String.raw`OpenSubKey\s*\(\s*['"]Environment\b[\s\S]*\bGetValue\s*\(`, "i"),
+	new RegExp(String.raw`\$\{?[A-Z0-9_]*(?:${WORDS})[A-Z0-9_]*\b`),
+	/\$\{?\w+_(?:key|token|secret|password|pass|pat)\b/i,
 ];
-const GEV_CALL = String
-	.raw`(?:\[(?:System\.)?Environment\]::)?GetEnvironmentVariable\s*\(\s*(?:'[^']*'|"[^"]*")\s*(?:,\s*[^()]*)?\)`;
-const NL_STMT = String.raw`(?<![\`,|+*/=&-][ \t]*)\n`;
-const GEV_BOOL = [
-	new RegExp(
-		String
-			.raw`(?<=^|[;({!]|${NL_STMT}|\b-(?:not|and|or|xor))\s*(?:\\?\$null\s+-(?:ne|eq)\s+${GEV_CALL}|${GEV_CALL}\s+-(?:ne|eq)\s+\\?\$null\b)`,
-		"gi",
-	),
-	new RegExp(
-		String.raw`\[bool\][ \t]*\(?[ \t]*${GEV_CALL}(?=[ \t]*\)?[ \t]*(?:$|[;\n)}{]|-(?:and|or|xor|eq|ne)\b))`,
-		"gi",
-	),
-	new RegExp(String.raw`\[(?:System\.)?string\]::IsNullOr(?:Empty|WhiteSpace)\s*\(\s*${GEV_CALL}\s*\)`, "gi"),
+const DUMPS = [
+	/(?:^|[;&|\n({]|-c\s+["']|cmd\s+\/c\s+["']?|\bssh\s+[\w.@-]+\s+["']?)\s*(?:(?:sudo|command|time|nohup|then|do)\s+|(?:\/usr)?\/bin\/)*(?:env(?: -0)?|printenv(?: -0)?|set|export(?: -p)?|(?:declare|typeset)(?: -[px]+)?)\s*(?:$|\d?>|[;&|\n)}#'"])/i,
+	/\b(?:gci|ls|dir|get-childitem|get-item|gi|get-content|gc|cat|type|cd|sl|set-location|pushd)\s+(?:-\S+\s+)*["']?env:[\\/]?(?:$|[\s;|&)*"'$])/i,
+	/getenvironmentvariables\(|getenvironmentvariable\(\s*\$|process\.env(?![.\[])|os\.environ(?!\[|\.get\()|\/proc\/[\w$]+\/environ|\$\{!|env:\$|\benv:[\\/]?\w*\*|win32_environment|wmic\s+environment|opensubkey\(\s*["']Environment|docker[ -]compose\b[^;|&\n]*\sconfig\b/i,
+	/(?:HK(?:CU|LM)|HKEY_\w+):?[\\/][^;|\n]*Environment\b/i,
 ];
-const stripBoolChecks = (s) => GEV_BOOL.reduce((t, re) => t.replace(re, " "), s);
+const FILTER = String.raw`(?: \| (?:\?|where|where-object) name -(?:(?:match|eq) ["']?[\w-]+["']?|like ["']?\*?[\w-]+\*?["']?))?`;
+const NAMES_ONLY = new RegExp(
+	String.raw`^(?:(?:gci|get-childitem|ls|dir) env:[\\/]?${FILTER} \| (?:%|foreach-object|select(?:-object)? -expandproperty) name|(?:gci|get-childitem) env: -name|\((?:gci|get-childitem) env:\)\.name|\[environment\]::getenvironmentvariables\(\)\.keys|compgen -e|(?:env|printenv) \| cut -d= -f1)(?: \| sort(?:-object)?)?$`,
+	"i",
+);
 
-function scanTo(s, idx) {
-	let q = null;
-	const braces = [];
-	for (let i = 0; i < idx; i++) {
-		const c = s[i];
-		if (q) {
-			if (q === "\"" && (c === "`" || c === "\\")) i++;
-			else if (c === q) q = null;
-		} else if (c === "\"" || c === "'") q = c;
-		else if (c === "{") braces.push(s[i - 1] === "@");
-		else if (c === "}") braces.pop();
-	}
-	return { quoted: q !== null, hash: braces.includes(true) };
+const ALLOW = { decision: "allow" };
+const deny = (why) => ({ decision: "deny", reason: `${why}: do not print secret values.` });
+
+function redact(text) {
+	if (text.includes("-----BEGIN")) return "<holds a private key>";
+	return text.split(/\r?\n/).map((line) => {
+		const pair = line.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]{0,63}|[a-z_][a-z0-9_]{0,63})\s*=(?!=)\s*(.*)$/);
+		if (!pair) return line.trim() ? "<redacted line>" : "";
+		return `${pair[1]}=${pair[2].replace(/^(["'])(.*)\1$/, "$2").trim() ? "<set>" : "<empty>"}`;
+	}).join("\n");
 }
 
-function statementsView(cmd) {
-	return cmd
-		.replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1(?=\s|$)/g, "")
-		.replace(/"[^"]*"|'[^']*'/g, "Q");
-}
-
-function bashView(cmd) {
-	const s = cmd.replace(/<<-?\s*(['"])(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$)/g, "");
-	let out = "";
-	let q = null;
-	for (let i = 0; i < s.length; i++) {
-		const c = s[i];
-		if (q === "'") {
-			if (c === "'") q = null;
-			continue;
-		}
-		if (q === "\"") {
-			if (c === "\\") {
-				out += c + (s[i + 1] ?? "");
-				i++;
-				continue;
-			}
-			if (c === "\"") q = null;
-			out += c;
-			continue;
-		}
-		if (c === "\\") {
-			out += c + (s[i + 1] ?? "");
-			i++;
-			continue;
-		}
-		if (c === "'") {
-			q = "'";
-			continue;
-		}
-		if (c === "\"") q = "\"";
-		out += c;
-	}
-	return out;
-}
-
-function envCheck(cmd, tool) {
-	if (NAMES_ONLY.some((re) => re.test(cmd.trim()))) return null;
-	for (const raw of statementsView(cmd).split(/[;&|\n(){}`]+/)) {
-		const s = raw.trim().replace(/^(?:(?:then|do|else|elif|if|while|until|time|sudo|!)\s+)+/i, "");
-		if (/^(?:\S*[\\/])?(?:env|printenv)(?:\.exe)?(?:\s+-\S+)*(?:\s*(?:\d?>>?|&>)\s*\S+)*$/i.test(s)) return DUMP;
-		if (
-			/^set$/i.test(s) || /^export(?:\s+-p)?$/i.test(s) || /^(?:declare|typeset)(?:\s+-(?:x|xp|px|p))?$/i.test(s)
-		) return DUMP;
-		const pe = s.match(/^(?:\S*[\\/])?printenv(?:\.exe)?\s+(.+)$/i);
-		if (pe) {
-			for (const a of pe[1].split(/\s+/)) {
-				if (a.startsWith("-")) continue;
-				if (isSecretName(a.replace(/^["']|["']$/g, ""))) return NOT_ALLOWED(a);
-			}
+export function decide(call) {
+	const { tool_name: tool, cwd } = call ?? {};
+	const input = call?.tool_input ?? {};
+	const home = /^(?:~|\$\{?home\}?|\$env:userprofile|%userprofile%)(?=[\\/]|$)/i;
+	const resolve = (p) => path.resolve(cwd ?? ".", p.replace(home, () => os.homedir()).replace(/^\/([a-z])\//i, process.platform === "win32" ? "$1:/" : "$&"));
+	if (tool === "Read") {
+		const file = resolve(String(input.file_path ?? input.path ?? ""));
+		if (!SECRET_FILE.test(file)) return ALLOW;
+		try {
+			return deny(`Redacted view of ${file}:\n${redact(fs.readFileSync(file, "utf8"))}\nThe file itself stays unread`);
+		} catch {
+			return deny(`Cannot read ${file}`);
 		}
 	}
-	if (/GetEnvironmentVariables\s*\(/i.test(cmd)) return DUMP;
-	if (/process\.env(?!\s*\.\s*[A-Za-z_]|\s*\[\s*['"`])/.test(cmd)) return DUMP;
-	if (/os\.environ(?!\s*\[\s*['"]|\s*\.get\s*\(\s*['"])/.test(cmd)) return DUMP;
-	if (/os\.getenv\s*\(\s*(?!['"])/.test(cmd)) return DUMP;
-	if (/GetEnvironmentVariable\s*\(\s*(?!['"])/i.test(cmd)) return DUMP;
-	if (/\$\{!/.test(cmd)) return DUMP;
-	if (/\$\{?env:[*?]/i.test(cmd)) return DUMP;
-
-	for (
-		const m of cmd.matchAll(
-			/\b(?:get-childitem|gci|ls|dir|get-item|gi|get-content|gc|cat|type|cd|set-location|sl|push-location|pushd)\s+(?:-(?:path|literalpath)\s+)?['"]?env:[\\/]?([\w*?]*)/gi,
-		)
-	) {
-		if (!m[1] || /[*?]/.test(m[1])) return DUMP;
-		if (isSecretName(m[1])) return NOT_ALLOWED(m[1]);
+	if (tool === "Grep") {
+		if (input.output_mode !== "content") return ALLOW;
+		const root = resolve(String(input.path || "."));
+		const holdsSecrets = path.join(SECRETS, path.sep).toLowerCase().startsWith(path.join(root, path.sep).toLowerCase());
+		return holdsSecrets || SECRET_FILE.test(root) || SECRET_FILE.test(` ${input.glob ?? ""}`)
+			? deny("This search would show lines of a secrets file")
+			: ALLOW;
 	}
-
-	if (REG_ENV_READ.some((re) => re.test(cmd))) return REG_ENV;
-
-	const named = [];
-	const assignAt = new Set();
-	for (
-		const m of cmd.matchAll(
-			new RegExp(String.raw`(?:^|[;{(]|${NL_STMT})\s*\$\{?env:[A-Za-z_]\w*\}?\s*=(?!=)`, "gi"),
-		)
-	) assignAt.add(m.index + m[0].indexOf("$"));
-	for (const m of cmd.matchAll(/\$\{?env:([A-Za-z_]\w*)\}?/gi)) {
-		if (!assignAt.has(m.index)) {
-			named.push(m[1]);
-			continue;
-		}
-		const st = scanTo(cmd, m.index);
-		if (st.quoted || st.hash) named.push(m[1]);
+	if (tool !== "Bash" && tool !== "PowerShell") return ALLOW;
+	const command = String(input.command ?? "").trim();
+	if (NAMES_ONLY.test(command)) return ALLOW;
+	if (SECRET_FILE.test(command.replace(LOADS, "$1")) && !harmless(command)) {
+		return deny("This would show or copy a secrets file. Use Read for a redacted view");
 	}
-	for (const m of cmd.matchAll(/%([A-Za-z_][A-Za-z0-9_]{2,})%/g)) named.push(m[1]);
-	for (const m of stripBoolChecks(cmd).matchAll(/GetEnvironmentVariable\s*\(\s*['"]([^'"]+)['"]/gi)) named.push(m[1]);
-	for (const m of cmd.matchAll(/process\.env\s*\.\s*([A-Za-z_]\w*)/g)) named.push(m[1]);
-	for (const m of cmd.matchAll(/process\.env\s*\[\s*['"`]([^'"`]+)['"`]/g)) named.push(m[1]);
-	for (const m of cmd.matchAll(/os\.environ\s*\[\s*['"]([^'"]+)['"]/g)) named.push(m[1]);
-	for (const m of cmd.matchAll(/os\.environ\s*\.get\s*\(\s*['"]([^'"]+)['"]/g)) named.push(m[1]);
-	for (const m of cmd.matchAll(/os\.getenv\s*\(\s*['"]([^'"]+)['"]/g)) named.push(m[1]);
-	for (const n of named) if (isSecretName(n)) return NOT_ALLOWED(n);
-
-	if (tool === "Bash") {
-		const assigned = new Set();
-		for (
-			const m of cmd.matchAll(
-				/(?:^|[\s;&|({])(?:(?:export|local|readonly|declare|typeset)\s+(?:-\S+\s+)?)?([A-Za-z_]\w*)\+?=/g,
-			)
-		) assigned.add(m[1].toLowerCase());
-		for (const m of cmd.matchAll(/\bfor\s+([A-Za-z_]\w*)\s+in\b/g)) assigned.add(m[1].toLowerCase());
-		if (/\b(?:powershell|pwsh)(?:\.exe)?\b/i.test(cmd)) {
-			for (const m of cmd.matchAll(/\bforeach\s*\(\s*\$([A-Za-z_]\w*)\s+in\b/gi)) {
-				assigned.add(m[1].toLowerCase());
-			}
-			for (const m of cmd.matchAll(/(?<![\w$\\])\$([A-Za-z_]\w*)\s*=(?!=)/g)) assigned.add(m[1].toLowerCase());
-		}
-		for (const m of cmd.matchAll(/\b(?:read|select|getopts)\b([^;|&\n]*)/g)) {
-			for (const w of m[1].split(/\s+/)) if (/^[A-Za-z_]\w*$/.test(w)) assigned.add(w.toLowerCase());
-		}
-		for (const m of bashView(cmd).matchAll(/(?<!\\)\$\{?([A-Za-z_]\w*)/g)) {
-			const n = m[1].toLowerCase();
-			if (isSecretName(m[1]) && !assigned.has(n)) return NOT_ALLOWED(m[1]);
-		}
-	}
-	return null;
+	const rest = command.replace(/\b(?:test-path|remove-item)\s+env:[^\s;|&]+|(^|[;&|\n({]\s*)\$env:\w+\s*=(?!=)/gi, "$1");
+	return [...NAMED, ...DUMPS].some((pattern) => pattern.test(rest))
+		? deny("This would show a secret variable. List names only with (gci env:).Name or compgen -e")
+		: ALLOW;
 }
 
-const SECRETS_DENY = (why) =>
-	deny(
-		"Blocked: " + why
-			+ " would print secret values; do not print secret values. Use Read on the file for a redacted view (key names, <set>/<empty>).",
-	);
-
-function splitSegments(cmd) {
-	const segs = [];
-	let cur = "";
-	let q = null;
-	for (let i = 0; i < cmd.length; i++) {
-		const c = cmd[i];
-		if (q) {
-			cur += c;
-			if (c === q) q = null;
-			continue;
-		}
-		if (c === "\"" || c === "'") {
-			q = c;
-			cur += c;
-			continue;
-		}
-		if (c === ";" || c === "&" || c === "|" || c === "\n") {
-			segs.push(cur);
-			cur = "";
-			continue;
-		}
-		cur += c;
-	}
-	segs.push(cur);
-	return segs.map((x) => x.trim()).filter(Boolean);
-}
-
-function tokenize(seg) {
-	const toks = [];
-	for (const m of seg.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) toks.push(m[1] ?? m[2] ?? m[3]);
-	return toks;
-}
-
-const READERS = new Set([
-	"cat",
-	"type",
-	"more",
-	"less",
-	"head",
-	"tail",
-	"get-content",
-	"gc",
-	"base64",
-	"xxd",
-	"od",
-	"format-hex",
-	"strings",
-	"grep",
-	"egrep",
-	"fgrep",
-	"rg",
-	"findstr",
-	"select-string",
-	"sls",
-]);
-const COPIERS = new Set(["cp", "copy", "copy-item", "cpi", "mv", "move", "move-item", "mi", "robocopy", "xcopy"]);
-const ENGINES = new Set(["python", "python3", "py", "node", "deno", "bun", "pwsh", "powershell", "ruby", "perl"]);
-const SHELLS = new Set(["bash", "sh", "zsh"]);
-const PRINTERS = /^(?:echo|printf|print|write-output|write-host|env|printenv|set|declare|export|cat|type)\b/i;
-const CODE_READS =
-	/open\(|\.read|readFileSync|readFile|createReadStream|get-content|\bgc\b|ReadAllText|ReadAllLines|ReadLines/i;
-
-function secretsCheck(cmd, cwd, depth = 0) {
-	const segs = splitSegments(cmd);
-	for (const seg of segs) {
-		const toks = tokenize(seg);
-		while (toks.length && /^(?:sudo|command|builtin|nohup)$/i.test(toks[0])) toks.shift();
-		if (!toks.length) continue;
-		const word = toks[0].replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
-		const args = toks.slice(1);
-		const hit = args.some((a) => mentions(a));
-		if (READERS.has(word) && hit) return SECRETS_DENY(word + " on the secrets dir");
-		if ((word === "sed" || word === "awk" || word === "gawk") && hit) {
-			const inPlace = args.some((a) => /^-[A-Za-z]*i/.test(a) || /^--in-place/.test(a))
-				|| (word !== "sed" && args.includes("inplace"));
-			if (!inPlace) return SECRETS_DENY(word + " without in-place on the secrets dir");
-		}
-		if ((word === "source" || word === ".") && hit && segs.some((o) => o !== seg && PRINTERS.test(o))) {
-			return SECRETS_DENY("sourcing the secrets file and printing");
-		}
-		if (ENGINES.has(word) && mentions(seg) && CODE_READS.test(seg)) {
-			return SECRETS_DENY(word + " reading the secrets dir");
-		}
-		if (SHELLS.has(word) && depth < 3) {
-			const k = args.indexOf("-c");
-			if (k >= 0 && args[k + 1]) {
-				const r = secretsCheck(args[k + 1], cwd, depth + 1);
-				if (r) return r;
-			}
-		}
-		if (COPIERS.has(word) && hit) {
-			const pos = args.filter((a) => !a.startsWith("-") && !a.startsWith("/"));
-			const isRobo = word === "robocopy" || word === "xcopy";
-			const srcs = isRobo ? pos.slice(0, 1) : pos.slice(0, -1);
-			const dest = isRobo ? pos[1] : pos[pos.length - 1];
-			const srcSecret = pos.length < 2 ? pos.some((a) => mentions(a)) : srcs.some((a) => mentions(a));
-			if (srcSecret && !(pos.length >= 2 && dest && mentions(dest))) {
-				return SECRETS_DENY(word + " out of the secrets dir");
-			}
-		}
-	}
-	return null;
-}
-
-function guardShell(cmd, tool, cwd) {
-	if (!cmd) return allow();
-	const e = envCheck(cmd, tool);
-	if (e) return e;
-	if (mentions(cmd)) {
-		const r = secretsCheck(cmd, cwd);
-		if (r) return r;
-	}
-	return allow();
-}
-
-export function decide(input) {
-	const tool = input?.tool_name;
-	const ti = input?.tool_input || {};
-	const cwd = input?.cwd;
-	switch (tool) {
-		case "Read":
-			return guardRead(ti.file_path ?? ti.path, cwd);
-		case "Grep":
-			return guardGrep(ti, cwd);
-		case "Bash":
-		case "PowerShell":
-			return guardShell(ti.command, tool, cwd);
-		default:
-			return allow();
-	}
-}
-
-function emitDeny(reason) {
-	process.stdout.write(
-		JSON.stringify({
-			hookSpecificOutput: {
-				hookEventName: "PreToolUse",
-				permissionDecision: "deny",
-				permissionDecisionReason: reason,
-			},
-		}),
-	);
-}
-
-function main() {
+if (import.meta.main) {
+	const emit = ({ reason }) =>
+		process.stdout.write(JSON.stringify({
+			hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason },
+		}));
 	let raw = "";
 	try {
 		raw = fs.readFileSync(0, "utf8");
-		const d = decide(JSON.parse(raw));
-		if (d.decision === "deny") emitDeny(d.reason);
+		const verdict = decide(JSON.parse(raw));
+		if (verdict.decision === "deny") emit(verdict);
 	} catch {
-		if (/\.secrets|\benv\b|environ|printenv|\$env:|process\.env/i.test(raw)) {
-			emitDeny(
-				"secret-guard could not evaluate this call and it mentions the secrets dir or environment; refusing (fail closed): do not print secret values.",
-			);
-		}
+		if (/\.secrets|\.env|environ|printenv|env:/i.test(raw)) emit(deny("The guard could not check this call"));
 	}
 }
-
-if (
-	process.argv[1]
-	&& path.resolve(process.argv[1]).toLowerCase() === path.resolve(fileURLToPath(import.meta.url)).toLowerCase()
-) main();

@@ -1,5 +1,5 @@
 // Splits a command into the statements it runs, close enough to Bash or PowerShell to tell which program each one
-// starts. pr-guard.mjs and OpenCode's guards share it. One pass, with a stack for ( ) and $( ), so the time
+// starts. uv-guard.mjs and OpenCode's guards share it. One pass, with a stack for ( ) and $( ), so the time
 // grows with the length of the command.
 //
 // A statement is {name, args, words, redirects (the > targets), piped (reads the one before it), xargs}.

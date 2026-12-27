@@ -62,11 +62,11 @@
         ]
       },
       {
-        "matcher": "Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit",
+        "matcher": "Edit|Write|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "cd ~/.claude/hooks && bun pr-guard.mjs",
+            "command": "cd ~/.claude/hooks && sh edit-guard.sh",
             "timeout": 10
           }
         ]

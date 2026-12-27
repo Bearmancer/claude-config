@@ -1,0 +1,4 @@
+#!/bin/sh
+case $(git symbolic-ref --short -q HEAD) in
+  main | master) echo "Commit on main blocked. Switch to a branch." >&2; exit 1 ;;
+esac

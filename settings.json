@@ -1,6 +1,7 @@
 {
   "skillListingBudgetFraction": 0.02,
   "env": {
+    "PIP_REQUIRE_VIRTUALENV": "1",
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3"
@@ -18,16 +19,10 @@
     "deny": [
       "Read(//**/*.env)",
       "Read(//**/*.env.*)",
-      "Bash(pip install *)",
-      "Bash(pip3 install *)",
-      "Bash(* -m pip install *)",
       "Bash(uv add *)",
       "Bash(uv venv *)",
       "Bash(uv run --with *)",
       "Bash(uvx *)",
-      "PowerShell(pip install *)",
-      "PowerShell(pip3 install *)",
-      "PowerShell(* -m pip install *)",
       "PowerShell(uv add *)",
       "PowerShell(uv venv *)",
       "PowerShell(uv run --with *)",
@@ -72,26 +67,6 @@
             "type": "command",
             "command": "cd ~/.claude/hooks && sh edit-guard.sh",
             "timeout": 10
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cd ~/.claude/hooks && sh question-steer.sh"
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cd ~/.claude/hooks && sh purge-session.sh"
           }
         ]
       }

@@ -58,7 +58,7 @@
 				"hooks": [
 					{
 						"type": "command",
-						"command": "cd ~/.claude/hooks && sh edit-guard.sh",
+						"command": "cd ~/.claude/hooks && bun edit-guard.mjs",
 						"timeout": 10
 					}
 				]

@@ -1,10 +1,7 @@
-# Track only the files named here; everything else stays out.
 /*
 !/.gitignore
 !/CLAUDE.md
 !/settings.json
 !/hooks/
-!/agents/
 !/.editorconfig
-!/.github/
 !/dprint.json

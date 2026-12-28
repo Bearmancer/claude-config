@@ -3,8 +3,8 @@
 	"env": {
 		"PIP_REQUIRE_VIRTUALENV": "1",
 		"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
-		"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
-		"CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3"
+		"CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3",
+		"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
 	},
 	"attribution": {
 		"pr": "Generated with Claude Code (https://claude.com/claude-code)"
@@ -30,13 +30,6 @@
 		],
 		"defaultMode": "bypassPermissions"
 	},
-	"model": "sonnet",
-	"availableModels": [
-		"claude-opus-5-6",
-		"claude-sonnet-5-6",
-		"claude-haiku-5-5"
-	],
-	"enforceAvailableModels": true,
 	"skillOverrides": {
 		"anthropic-skills:android-widget-builder": "off",
 		"anthropic-skills:docx": "off",
@@ -73,48 +66,18 @@
 		]
 	},
 	"workflowKeywordTriggerEnabled": false,
-	"enabledPlugins": {
-		"claude-platform@builtin": false,
-		"mattpocock-skills@synced": false,
-		"ea@synced": false,
-		"cc-plugin-buddy@builtin": false,
-		"cc-plugin-tips@builtin": true,
-		"cc-plugin-verbs@builtin": false,
-		"cc-plugin-title-mark@builtin": true,
-		"cc-plugin-agents-md@builtin": true,
-		"cc-plugin-you-should-know@builtin": true,
-		"cc-plugin-telemetry@builtin": false,
-		"cc-plugin-flag-gate@builtin": true,
-		"cc-plugin-privacy@builtin": false
-	},
-	"extraKnownMarketplaces": {
-		"addy-agent-skills": {
-			"source": {
-				"source": "git",
-				"url": "https://github.com/addyosmani/agent-skills.git"
-			}
-		}
-	},
-	"modelSettings": {
-		"claude-opus-5-6": {
-			"maxEffortLevel": "high"
-		},
-		"claude-haiku-5-5": {
-			"effortLevel": "xhigh"
-		},
-		"claude-sonnet-5-6": {
-			"effortLevel": "high"
-		}
-	},
 	"awaySummaryEnabled": false,
 	"dialogExpiry": "never",
 	"timeFormat": "24-hour",
 	"skipDangerousModePermissionPrompt": true,
 	"theme": "auto",
-	"switchModelsOnFlag": true,
 	"fileCheckpointingEnabled": false,
 	"remoteControlAtStartup": true,
 	"crossSessionInbound": "accept",
 	"inputNeededNotifEnabled": true,
-	"agentPushNotifEnabled": true
+	"agentPushNotifEnabled": true,
+	"enabledPlugins": {
+		"cc-plugin-you-should-know@builtin": true
+	},
+	"model": "sonnet"
 }

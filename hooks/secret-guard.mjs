@@ -145,9 +145,14 @@ function mentions(text) {
 	return s.includes(".secrets") || secretsDirs().some((d) => s.includes(d));
 }
 
-const ENV_NAME = /(?<!process|meta|\bbun|\bdeno)\.env(?![\w.-]*\.(?:example|sample|template)\b)(?![\w\\/-])/gi;
-const isEnvFile = (p) =>
-	/\.env(?!.*\.(?:example|sample|template)$)(?:[.:][^/]*)?$/i.test(path.posix.basename(normSlash(p)));
+const ENV_NAME =
+	/(?<!process|meta|\bbun|\bdeno)\.env(?:rc)?(?![\w.-]{0,100}\.(?:example|sample|template)\b)(?![\w\\/-])|\.git-credentials(?![\w\\/-])/gi;
+const SOURCE_NAME = /(?<=[\w*-])\.env(?:\.[\w-]{1,40}){0,4}\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|kt|cs)(?![\w.:-])/gi;
+function isSecretFile(p) {
+	const name = path.posix.basename(normSlash(p)).replace(SOURCE_NAME, "");
+	if (/\.git-credentials(?:[.:]|$)/.test(name)) return true;
+	return /\.env(?:rc)?(?:[.:]|$)/.test(name) && !/\.(?:example|sample|template)$/.test(name);
+}
 
 export function redact(text) {
 	return String(text)
@@ -173,7 +178,7 @@ const deny = (reason) => ({ decision: "deny", reason });
 function guardRead(p, cwd) {
 	if (!p) return allow();
 	const r = resolvePath(p, cwd);
-	if (!isUnderSecrets(r) && !isEnvFile(r)) return allow();
+	if (!isUnderSecrets(r) && !isSecretFile(r)) return allow();
 	let content;
 	try {
 		const real = fs.existsSync(p) ? p : r;
@@ -195,20 +200,22 @@ function guardRead(p, cwd) {
 
 function guardGrep(ti, cwd) {
 	if (ti.output_mode !== "content") return allow();
-	const glob = String(ti.glob ?? "");
+	const p = ti.path || cwd;
+	if (p) {
+		const r = resolvePath(p, cwd);
+		if (isUnderSecrets(r) || secretsDirs().some((d) => isAncestor(r, d))) {
+			return deny(
+				"Grep in content mode would print lines from the secrets dir: do not print secret values. Use files_with_matches/count, or narrow path to your project directory.",
+			);
+		}
+	}
+	const glob = String(ti.glob ?? "").replace(SOURCE_NAME, "");
 	if (
-		isEnvFile(String(ti.path ?? ""))
-		|| (!glob.startsWith("!") && /\.env\b(?!\.(?:example|sample|template))|\{[^}]*\benv\b/i.test(glob))
+		isSecretFile(String(ti.path ?? ""))
+		|| (!glob.startsWith("!")
+			&& /\.env(?:rc)?\b(?!\.(?:example|sample|template))|\{[^{}]*\benv(?:rc)?\b|\.git-credentials/i.test(glob))
 	) {
 		return deny("Grep in content mode would print lines from an env file: do not print secret values.");
-	}
-	const p = ti.path || cwd;
-	if (!p) return allow();
-	const r = resolvePath(p, cwd);
-	if (isUnderSecrets(r) || secretsDirs().some((d) => isAncestor(r, d))) {
-		return deny(
-			"Grep in content mode would print lines from the secrets dir: do not print secret values. Use files_with_matches/count, or narrow path to your project directory.",
-		);
 	}
 	return allow();
 }
@@ -519,7 +526,7 @@ function secretsCheck(cmd, cwd, depth = 0) {
 }
 
 const FED =
-	/(?:[|{=(]|\bxargs(?:\s+-\S+)*)\s*(?:get-content|gc|cat|type|head|tail|select-string|sls|format-hex)(?![-\w])|ReadAll(?:Text|Lines|Bytes)|ReadLines/i;
+	/(?:[|{=(]|\bxargs(?:\s+-\S+){0,20})\s*(?:get-content|gc|cat|type|head|tail|select-string|sls|format-hex)(?![-\w])|ReadAll(?:Text|Lines|Bytes)|ReadLines/i;
 function fedCheck(cmd, tool) {
 	if (tool !== "PowerShell" && !/\b(?:powershell|pwsh|xargs)\b/i.test(cmd)) return null;
 	const joined = cmd.replace(/([|`])\s*\n/g, "$1 ").replace(/\{[^{}]*\}/g, (b) => b.replace(/[;\n]/g, "{"));
@@ -528,13 +535,102 @@ function fedCheck(cmd, tool) {
 		: null;
 }
 
-function fileViews(cmd) {
-	const view = cmd
+const WORD = String.raw`(?:"[^"]*"|'[^']*'|[^\s"'|;&])+`;
+const WORDS = new RegExp(WORD, "g");
+const SEARCH = new RegExp(
+	String.raw`(?<![\w.-])(grep|egrep|fgrep|rg|findstr|select-string|sls)(?![\w.-])((?:[ \t]+${WORD})*)`,
+	"gi",
+);
+const VALUED = {
+	grep:
+		/^(?:-[A-Za-z]*[ABCmdD]|--(?:include|exclude|exclude-dir|max-count|context|after-context|before-context|label))$/,
+	rg: /^(?:-[A-Za-z]*[ABCEMTdgjmrt]|--(?:type|type-not|type-add|i?glob|context|after-context|before-context|max-count|max-depth|replace|sort|encoding|color|colors|threads|ignore-file))$/,
+	sls: /^-(?:path|literalpath|include|exclude|context|encoding)$/i,
+};
+function maskSearch(_, name, rest) {
+	const lower = name.toLowerCase();
+	const kind = lower.endsWith("grep") ? "grep" : lower === "select-string" ? "sls" : lower;
+	const isPattern = kind === "sls" ? /^-patt\w*$/i : /^(?:-[A-Za-z]*e|--regexp)$/;
+	const words = rest.match(WORDS) ?? [];
+	const supplied = kind === "sls" ? /^-patt/i : /^(?:-[A-Za-z]*[ef]|--(?:file|files|regexp)\b|\/c:)/;
+	let given = words.some((w) => supplied.test(w));
+	let flag = "";
+	const out = words.map((w) => {
+		const before = flag;
+		flag = "";
+		if (before) {
+			const masked = isPattern.test(before) || /exclude/i.test(before)
+				|| (/^(?:-g|--i?glob)$/.test(before) && /^["']?!/.test(w));
+			return masked ? "-x" : w;
+		}
+		if (/^(?:--exclude(?:-dir)?=|(?:-g|--i?glob=)["']?!|--regexp=|\/c:)/i.test(w)) return "-x";
+		if (w.startsWith("-") || (kind === "findstr" && w.startsWith("/"))) {
+			if (isPattern.test(w) || VALUED[kind]?.test(w)) flag = w;
+			return w;
+		}
+		if (given) return w;
+		given = true;
+		return "-x";
+	});
+	return [name, ...out].join(" ");
+}
+
+const SINK =
+	/(?:^|[;&|({])[ \t]*(?:(?:cat|tee|git|gh)(?![\w-])[^;&|]{0,500}(?<!<)<<-?[ \t]*\\?(["']?)([A-Za-z_][\w-]*)\1[^|(\\]{0,300}$|(?:git|gh)(?![\w-])[^;&|]{0,500}@'[ \t\r]*$)/;
+const FEEDS = /(?<![\w.-])(?:bash|sh|zsh|dash|pwsh|powershell|eval|iex|source|ssh|xargs)(?![\w.-])/i;
+function dropHeredocs(cmd) {
+	const lines = cmd.split("\n");
+	const key = (l) => (l.startsWith("'@") ? "'@" : l.trim());
+	const last = new Map(lines.map((l, i) => [key(l), i]));
+	let end = null;
+	let literal = false;
+	for (const [i, line] of lines.entries()) {
+		if (end !== null && key(line) !== end) {
+			lines[i] = literal ? "" : (line.match(/\$\([^\n]*\)|`[^`]*`/g) ?? []).join(" ");
+			continue;
+		}
+		end = null;
+		const m = !FEEDS.test(line) && line.match(SINK);
+		if (m && last.get(m[2] ?? "'@") > i) {
+			end = m[2] ?? "'@";
+			literal = m[2] === undefined || m[1] !== "";
+		}
+	}
+	return lines.join("\n");
+}
+
+function inlineVars(view) {
+	const names = new Set();
+	const fill = (s) => s.replace(/\$\{?(\w+)\}?/g, (v, n) => (names.has(n.toLowerCase()) ? ".secrets/env" : v));
+	return view
+		.split(/(?<=[;\n])/)
+		.map((s) => {
+			const loop = s.match(/\bforeach\s*\(\s*\$(\w+)\s+in\b/i)?.[1];
+			const set = loop ?? s.match(/^\s*\$(\w+)\s*=(?!=)/)?.[1];
+			const out = fill(s);
+			if (!set) return out;
+			names[mentions(out) ? "add" : "delete"](set.toLowerCase());
+			return loop ? fill(out) : out;
+		})
+		.join("");
+}
+
+const RUNS = [...READERS, ...COPIERS, ...ENGINES, ...SHELLS, "sed", "awk", "gawk", "git"].join("|");
+const WRAPPED = new RegExp(
+	String
+		.raw`(^|[;&|\n({][ \t]*)(?:[^\s;&|({]*\/)?(?:timeout|nice|ionice|stdbuf|env|sudo|doas|setsid|nohup|chronic|unbuffer|exec|command|time)(?:[ \t]+(?!(?:[^\s;&|]*\/)?(?:${RUNS})(?![\w.-]))[^\s;&|]+){0,12}[ \t]+(?=(?:[^\s;&|]*\/)?(?:${RUNS})(?![\w.-]))`,
+	"g",
+);
+
+function fileViews(cmd, tool) {
+	let view = dropHeredocs(cmd)
 		.replace(
-			/(\b(?:grep|egrep|fgrep|rg|findstr|select-string|sls)\s+(?:-(?!(?:literal)?path\b|-regexp=|-file=)\S+\s+)*)(?:"[^"]*"|'[^']*'|[^\s"'|;&-][^\s|;&]*)/gi,
-			"$1x",
+			new RegExp(String.raw`(?<![\w.-])git(?![\w.-])(?:[ \t]+${WORD})*`, "g"),
+			(git) => git.replace(new RegExp(String.raw`([ \t](?:-[SG]|--grep)(?:=|[ \t]*))${WORD}`, "g"), "$1x"),
 		)
-		.replace(/(^|[;&|\n][ \t]*)grep(?=\s+-[A-Za-z]*[cqlL][A-Za-z]*\s)/g, "$1true")
+		.replace(SEARCH, maskSearch)
+		.replace(WRAPPED, "$1")
+		.replace(/(^|[;&|\n][ \t]*)grep(?=\s+-(?=[A-Za-z]*[cqlL])[A-Za-z]*\s)/g, "$1true")
 		.replace(
 			/(^|[;&|\n][ \t]*)git(?:\s+-[Cc]\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+(?:show|diff|blame|annotate|cat-file|grep|(?:log|add|stash)\b[^;&|\n]*?\s(?:-p|--patch))(?=\s|$)/g,
 			"$1cat",
@@ -543,11 +639,16 @@ function fileViews(cmd) {
 			/(^|[;&|\n][ \t]*)(?:pwsh|powershell|cmd)(?:\.exe)?\s+(?:[-/]\w+\s+)*?(?:-c|-command|\/c)\s+(["']?)([^\n]*)\2/gi,
 			"$1$3",
 		)
+		.replace(SOURCE_NAME, ".src")
 		.replace(ENV_NAME, ".secrets/env")
 		.replace(/(?<![=-])>>?[ \t]*["']?[^\s"';&|<>()]*\.secrets\/env[\w./-]*["']?/g, "")
 		.replace(/(^|[;&|\n][ \t]*)(?:[({!]\s*|(?:if|then|else|elif|do|while|time)\s+)+/g, "$1");
+	if (tool === "PowerShell" || /\b(?:powershell|pwsh)\b/i.test(cmd)) view = inlineVars(view);
 	const subs = [...view.matchAll(/\$\(([^()]*)\)|`([^`\n]*)`/g)].map((m) => (m[1] ?? m[2]).replace(/^\s*</, "cat "));
-	const prints = /\b(?:echo|printf|write-output|write-host)\b[^;&|\n]*\$|\bprintenv\b|\bdeclare\s+-p/i.test(view);
+	const prints = view.split(/[;&|\n]/).some((s) => {
+		const m = s.match(/\b(?:echo|printf|write-output|write-host)\b/i);
+		return m && s.includes("$", m.index);
+	}) || /\bprintenv\b|\bdeclare\s+-p/i.test(view);
 	const loads = /(^|[;&|\n][ \t]*)(?:source|\.)\s+["']?[^\s"';&|]*\.secrets\/env[\w.-]*["']?/g;
 	return [prints ? view : view.replace(loads, "$1true"), ...subs];
 }
@@ -555,10 +656,11 @@ function fileViews(cmd) {
 const LOGIN = new RegExp(
 	[
 		String
-			.raw`(?:^|[;&|\n({\x60]|\$\(|\$[\w:]+[ \t]*=|(?:\s-c(?:ommand)?|\beval)\s+["']|\/c\s+["']?)[ \t]*(?:(?:sudo|command|time|nohup|then|do|else|exec|!|[a-z_]\w*=\S*)\s+)*`,
-		String.raw`(?:[^\s;&|"']*[\\/])?(?:gh(?:\.exe)?\s+auth\s+(?:token\b|status\b[^;&|\n]*\s(?:-t\b|--show-token))`,
+			.raw`(?:^|[;&|\n({\x60]|\$\(|\$[\w:]+[ \t]*=|(?:\s-c(?:ommand)?|\beval)\s+["']|\/c\s+["']?)[ \t]*(?:(?:sudo|command|time|nohup|then|do|else|exec|!|[a-z_]\w*=\S{0,300})\s+){0,8}`,
 		String
-			.raw`|gcloud(?:\.cmd)?\s+(?:[\w=.-]+\s+)*?auth\s+(?:application-default\s+)?print-(?:access|identity)-token`,
+			.raw`(?:[^\s;&|"']{0,260}[\\/])?(?:gh(?:\.exe)?\s+auth\s+(?:token\b|status\b[^;&|\n]{0,300}\s(?:-t\b|--show-token))`,
+		String
+			.raw`|gcloud(?:\.cmd)?\s+(?:[\w=.-]+\s+){0,20}?auth\s+(?:application-default\s+)?print-(?:access|identity)-token`,
 		String
 			.raw`|az(?:\.cmd)?\s+account\s+get-access-token|dotnet\s+user-secrets\s+list\b|git\s+credential(?:-\w+)?\s+(?:fill|get)\b`,
 		String
@@ -567,20 +669,100 @@ const LOGIN = new RegExp(
 	"i",
 );
 
+const RUNNER = String
+	.raw`((?:\s-\w*c(?:ommand)?|\beval|\/c|\biex|\binvoke-expression|\bssh[ \t]+[\w.@-]+|\b(?:pwsh|powershell)(?:\.exe)?)[ \t]+)?`;
+const COMMENT = String.raw`(?<![^\s;&|])#[^\n]*`;
+const QUOTED_BASH = new RegExp(
+	String.raw`(\\[\s\S]|${COMMENT})|${RUNNER}("[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*')`,
+	"gi",
+);
+const QUOTED_PS = new RegExp(
+	String.raw`(\x60[\s\S]|${COMMENT})|${RUNNER}("[^"\x60]*(?:\x60[\s\S][^"\x60]*)*"|'[^']*')`,
+	"gi",
+);
+function blankQuoted(cmd, tool) {
+	return cmd.replace(tool === "Bash" ? QUOTED_BASH : QUOTED_PS, (m, skip, runs, q) => {
+		if (skip || runs) return m;
+		if (q[0] === "'") return "''";
+		return `"${(q.match(tool === "Bash" ? /\$\([\s\S]*|`[^`]*`/g : /\$\([\s\S]*/g) ?? []).join(" ")}"`;
+	});
+}
+
+const CHDIR = /^(?:cd|chdir|sl|set-location|pushd|push-location|popd|pop-location)$/;
+const PS_READERS = new Set(["get-content", "gc", "cat", "type", "select-string", "sls"]);
+function cwdCheck(view, cwd, tool, depth = 0) {
+	let dir = resolvePath(String(cwd ?? "").replace(/^.*[\\/]~(?=[\\/]|$)/, "~"));
+	const back = [];
+	const segs = splitSegments(
+		view
+			.replace(/"([^"]*(?:\$\(|`)[^"]*)"/g, "$1")
+			.replace(/\$\(\s*<(?!<)/g, ";cat ")
+			.replace(/\$\(|(?<!\$)\{|[()`]/g, ";")
+			.replace(/(?<!\|)\|(?!\|)/g, "|\0"),
+	);
+	for (const seg of segs) {
+		const toks = tokenize(
+			seg
+				.replace(/\0/g, " ")
+				.replace(/\d?>>?&?\s*(?:"[^"]*"|'[^']*'|[^\s<>]+)|<<-?\s*\S+/g, " ")
+				.replace(/^\s*(?:\$[\w:]+\s*=\s*|(?:sudo|command|builtin|nohup|then|do|else|exec)\s+|!\s*)+/i, ""),
+		);
+		const word = (toks[0] ?? "").replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
+		const args = toks.slice(1).filter((a) => !/^(?:-.*|\d+)$/.test(a)).map((a) => a.replace(/^</, "")).filter(
+			Boolean,
+		);
+		if (CHDIR.test(word)) {
+			if (word.startsWith("pop") || toks[1] === "-") dir = back.pop() ?? dir;
+			else {
+				back.push(dir);
+				dir = resolvePath(args.at(-1) ?? "~", dir);
+			}
+			continue;
+		}
+		if (!isUnderSecrets(dir)) continue;
+		const inside = (a) => isUnderSecrets(resolvePath(a, dir));
+		const edits = /^(?:sed|awk|gawk)$/.test(word);
+		if (edits && toks.some((a) => /^(?:-[A-Za-z]*i|--in-place|inplace$)/.test(a))) continue;
+		const files = edits ? args.slice(1) : args;
+		const unnamed = !files.length && (
+			(tool === "PowerShell" && PS_READERS.has(word))
+			|| (word === "rg" && !seg.startsWith("\0") && !toks.includes("--files"))
+			|| (word.endsWith("grep") && toks.some((a) => /^(?:-[A-Za-z]*[rR]|--recursive$)/.test(a)))
+		);
+		if (
+			((READERS.has(word) || edits) && (unnamed || files.some(inside)))
+			|| ((word === "source" || word === ".") && files.some(inside) && segs.some((o) => PRINTERS.test(o.trim())))
+			|| (ENGINES.has(word) && CODE_READS.test(seg))
+			|| ((word === "xargs" || toks.includes("-exec")) && toks.slice(1).some((a) => READERS.has(a.toLowerCase())))
+			|| (/^(?:while\s+)?(?:IFS=\S*\s+)?(?:done|read|mapfile|readarray)\b/.test(seg)
+				&& /(?<!<)<(?![<(])/.test(seg))
+		) return SECRETS_DENY(word + " inside the secrets dir");
+		const k = toks.findIndex((a) => /^-[a-z]*c$/.test(a));
+		if (SHELLS.has(word) && k > 0 && depth < 3) {
+			const r = cwdCheck(toks[k + 1] ?? "", dir, tool, depth + 1);
+			if (r) return r;
+		}
+	}
+	return null;
+}
+
 function guardShell(cmd, tool, cwd) {
 	if (!cmd) return allow();
 	const e = envCheck(cmd, tool);
 	if (e) return e;
-	if (LOGIN.test(cmd)) return deny("This would print a stored login: do not print secret values.");
 	if (mentions(cmd)) {
 		const r = secretsCheck(cmd, cwd);
 		if (r) return r;
 	}
-	for (const view of fileViews(cmd)) {
+	const views = fileViews(cmd, tool);
+	for (const view of views) {
 		const r = mentions(view) && (secretsCheck(view, cwd) || fedCheck(view, tool));
 		if (r) return deny(r.reason.replace("the secrets dir", "a secrets or env file"));
 	}
-	return allow();
+	if (LOGIN.test(blankQuoted(dropHeredocs(cmd), tool))) {
+		return deny("This would print a stored login: do not print secret values.");
+	}
+	return cwdCheck(views[0], cwd, tool) ?? allow();
 }
 
 export function decide(input) {

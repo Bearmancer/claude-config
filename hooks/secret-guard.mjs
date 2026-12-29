@@ -324,11 +324,29 @@ function bashView(cmd) {
 	return out;
 }
 
+const WRAPPER =
+	/^(?:(?:\S*[\\/])?(?:sudo|doas|command(?!\s+-[vV])|builtin|exec|nohup|setsid|time|nice|ionice|stdbuf|timeout|chronic|unbuffer|env)(?:\.exe)?\s+(?:(?:-\S+|\d+[smhd]?|[A-Za-z_]\w*=\S*)\s+)*)+(?=[^\s\d<>&-])/i;
+const POSIX_SHELL = /^(?:\S*[\\/])?(?:bash|sh|zsh|dash)(?:\.exe)?$/i;
+const STRING_SHELL = /^(?:\S*[\\/])?(?:bash|sh|zsh|dash|cmd|pwsh|powershell)(?:\.exe)?$/i;
+function withInner(cmd, shells = STRING_SHELL, depth = 0) {
+	if (depth > 2) return [cmd];
+	const inner = splitSegments(cmd).flatMap((seg) => {
+		const toks = tokenize(seg.replace(WRAPPER, ""));
+		if (!shells.test(toks[0] ?? "")) return [];
+		const k = toks.findIndex((t) => /^(?:-[a-z]*c|-command|\/{1,2}c)$/i.test(t));
+		return k > 0 && toks[k + 1] ? withInner(toks.slice(k + 1).join(" "), shells, depth + 1) : [];
+	});
+	return [cmd, ...inner];
+}
+
 function envCheck(cmd, tool) {
 	if (NAMES_ONLY.some((re) => re.test(cmd.trim()))) return null;
 	// (a) dump forms
-	for (const raw of statementsView(cmd).split(/[;&|\n(){}`]+/)) {
-		const s = raw.trim().replace(/^(?:(?:then|do|else|elif|if|while|until|time|sudo|!)\s+)+/i, "");
+	for (const raw of withInner(cmd).flatMap((c) => statementsView(c).split(/[;&|\n(){}`]+/))) {
+		const s = raw.trim().replace(/^(?:(?:then|do|else|elif|if|while|until|time|sudo|!)\s+)+/i, "").replace(
+			WRAPPER,
+			"",
+		);
 		if (/^(?:\S*[\\/])?(?:env|printenv)(?:\.exe)?(?:\s+-\S+)*(?:\s*(?:\d?>>?|&>)\s*\S+)*$/i.test(s)) return DUMP;
 		if (
 			/^set$/i.test(s) || /^export(?:\s+-p)?$/i.test(s) || /^(?:declare|typeset)(?:\s+-(?:x|xp|px|p))?$/i.test(s)
@@ -341,6 +359,7 @@ function envCheck(cmd, tool) {
 			}
 		}
 	}
+	if (/(?:^|[;&|\n]\s*)jq(?:\.exe)?(?:\s+-\S+)*\s+["']?(?:env|\$ENV)(?![\w.[]|\s*\|\s*keys)/.test(cmd)) return DUMP;
 	if (/GetEnvironmentVariables\s*\(/i.test(cmd)) return DUMP;
 	if (/process\.env(?!\s*\.\s*[A-Za-z_]|\s*\[\s*['"`])/.test(cmd)) return DUMP;
 	if (/os\.environ(?!\s*\[\s*['"]|\s*\.get\s*\(\s*['"])/.test(cmd)) return DUMP;
@@ -386,27 +405,32 @@ function envCheck(cmd, tool) {
 	for (const m of cmd.matchAll(/os\.environ\s*\[\s*['"]([^'"]+)['"]/g)) named.push(m[1]);
 	for (const m of cmd.matchAll(/os\.environ\s*\.get\s*\(\s*['"]([^'"]+)['"]/g)) named.push(m[1]);
 	for (const m of cmd.matchAll(/os\.getenv\s*\(\s*['"]([^'"]+)['"]/g)) named.push(m[1]);
+	if (/(?<![\w.-])jq(?![\w.-])/.test(cmd)) {
+		for (const m of cmd.matchAll(/(?<![\w.])(?:env|\$ENV)(?:\.|\[\s*["'])([A-Za-z_]\w*)/g)) named.push(m[1]);
+	}
 	for (const n of named) if (isSecretName(n)) return NOT_ALLOWED(n);
 
-	if (tool === "Bash") {
+	const inner = withInner(cmd, POSIX_SHELL).slice(1);
+	const script = (tool === "Bash" ? [cmd, ...inner] : inner).join("\n");
+	if (script) {
 		const assigned = new Set();
 		for (
-			const m of cmd.matchAll(
+			const m of script.matchAll(
 				/(?:^|[\s;&|({])(?:(?:export|local|readonly|declare|typeset)\s+(?:-\S+\s+)?)?([A-Za-z_]\w*)\+?=/g,
 			)
 		) assigned.add(m[1].toLowerCase());
-		for (const m of cmd.matchAll(/\bfor\s+([A-Za-z_]\w*)\s+in\b/g)) assigned.add(m[1].toLowerCase());
+		for (const m of script.matchAll(/\bfor\s+([A-Za-z_]\w*)\s+in\b/g)) assigned.add(m[1].toLowerCase());
 		// code of powershell/pwsh -Command "..." is PowerShell: its own foreach/assigned vars are locals, not Bash vars
-		if (/\b(?:powershell|pwsh)(?:\.exe)?\b/i.test(cmd)) {
-			for (const m of cmd.matchAll(/\bforeach\s*\(\s*\$([A-Za-z_]\w*)\s+in\b/gi)) {
+		if (/\b(?:powershell|pwsh)(?:\.exe)?\b/i.test(script)) {
+			for (const m of script.matchAll(/\bforeach\s*\(\s*\$([A-Za-z_]\w*)\s+in\b/gi)) {
 				assigned.add(m[1].toLowerCase());
 			}
-			for (const m of cmd.matchAll(/(?<![\w$\\])\$([A-Za-z_]\w*)\s*=(?!=)/g)) assigned.add(m[1].toLowerCase());
+			for (const m of script.matchAll(/(?<![\w$\\])\$([A-Za-z_]\w*)\s*=(?!=)/g)) assigned.add(m[1].toLowerCase());
 		}
-		for (const m of cmd.matchAll(/\b(?:read|select|getopts)\b([^;|&\n]*)/g)) {
+		for (const m of script.matchAll(/\b(?:read|select|getopts)\b([^;|&\n]*)/g)) {
 			for (const w of m[1].split(/\s+/)) if (/^[A-Za-z_]\w*$/.test(w)) assigned.add(w.toLowerCase());
 		}
-		for (const m of bashView(cmd).matchAll(/(?<!\\)\$\{?([A-Za-z_]\w*)/g)) {
+		for (const m of bashView(script).matchAll(/(?<!\\)\$\{?([A-Za-z_]\w*)/g)) {
 			const n = m[1].toLowerCase();
 			if (isSecretName(m[1]) && !assigned.has(n)) return NOT_ALLOWED(m[1]);
 		}
@@ -475,13 +499,41 @@ const READERS = new Set([
 	"select-string",
 	"sls",
 ]);
-for (const w of ["nl", "tac", "bat", "cut", "sort", "uniq", "diff", "paste", "rev"]) READERS.add(w);
+for (const w of ["nl", "tac", "bat", "cut", "sort", "uniq", "diff", "paste", "rev", "jq"]) READERS.add(w);
 const COPIERS = new Set(["cp", "copy", "copy-item", "cpi", "mv", "move", "move-item", "mi", "robocopy", "xcopy"]);
-const ENGINES = new Set(["python", "python3", "py", "node", "deno", "bun", "pwsh", "powershell", "ruby", "perl"]);
+const ENGINES = new Set([
+	"python",
+	"python3",
+	"py",
+	"node",
+	"deno",
+	"bun",
+	"pwsh",
+	"powershell",
+	"ruby",
+	"perl",
+	"uv",
+	"uvx",
+]);
 const SHELLS = new Set(["bash", "sh", "zsh"]);
 const PRINTERS = /^(?:echo|printf|print|write-output|write-host|env|printenv|set|declare|export|cat|type)\b/i;
 const CODE_READS =
 	/open\(|\.read|readFileSync|readFile|createReadStream|get-content|\bgc\b|ReadAllText|ReadAllLines|ReadLines/i;
+
+function jqFiles(args) {
+	const files = [];
+	let filtered = args.some((a) => a === "-f" || a === "--from-file");
+	for (let i = 0; i < args.length; i++) {
+		const a = args[i];
+		if (a === "--arg" || a === "--argjson") i += 2;
+		else if (a === "--slurpfile" || a === "--rawfile") files.push(args[i += 2] ?? "");
+		else if (a === "--indent" || a === "-L") i++;
+		else if (a.startsWith("-")) continue;
+		else if (filtered) files.push(a);
+		else filtered = true;
+	}
+	return files;
+}
 
 function secretsCheck(cmd, cwd, depth = 0) {
 	const segs = splitSegments(cmd);
@@ -490,7 +542,7 @@ function secretsCheck(cmd, cwd, depth = 0) {
 		while (toks.length && /^(?:sudo|command|builtin|nohup)$/i.test(toks[0])) toks.shift();
 		if (!toks.length) continue;
 		const word = toks[0].replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
-		const args = toks.slice(1);
+		const args = word === "jq" ? jqFiles(toks.slice(1)) : toks.slice(1);
 		const hit = args.some((a) => mentions(a));
 		if (READERS.has(word) && hit) return SECRETS_DENY(word + " on the secrets dir");
 		if ((word === "sed" || word === "awk" || word === "gawk") && hit) {
@@ -636,7 +688,7 @@ function fileViews(cmd, tool) {
 			"$1cat",
 		)
 		.replace(
-			/(^|[;&|\n][ \t]*)(?:pwsh|powershell|cmd)(?:\.exe)?\s+(?:[-/]\w+\s+)*?(?:-c|-command|\/c)\s+(["']?)([^\n]*)\2/gi,
+			/(^|[;&|\n][ \t]*)(?:pwsh|powershell|cmd)(?:\.exe)?\s+(?:[-/]\w+\s+)*?(?:-c|-command|\/{1,2}c)\s+(["']?)([^\n]*)\2/gi,
 			"$1$3",
 		)
 		.replace(SOURCE_NAME, ".src")
@@ -777,6 +829,8 @@ export function decide(input) {
 		case "Bash":
 		case "PowerShell":
 			return guardShell(ti.command, tool, cwd);
+		case "mcp__terminal__run_in_terminal":
+			return guardShell(ti.command, process.platform === "win32" ? "PowerShell" : "Bash", ti.cwd ?? cwd);
 		default:
 			return allow();
 	}

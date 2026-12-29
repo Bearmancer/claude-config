@@ -4,7 +4,9 @@
 		"PIP_REQUIRE_VIRTUALENV": "1",
 		"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
 		"CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3",
-		"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+		"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+		"CLAUDE_CODE_PLUGIN_PREFER_HTTPS": "1",
+		"CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"
 	},
 	"attribution": {
 		"pr": "Generated with Claude Code (https://claude.com/claude-code)"
@@ -13,8 +15,7 @@
 		"allow": [
 			"Read",
 			"Grep",
-			"Glob",
-			"mcp__codegraph__*"
+			"Glob"
 		],
 		"deny": [
 			"Read(//**/*.env)",
@@ -28,7 +29,10 @@
 			"PowerShell(uv run --with *)",
 			"PowerShell(uvx *)"
 		],
-		"defaultMode": "bypassPermissions"
+		"defaultMode": "bypassPermissions",
+		"additionalDirectories": [
+			"C:\\Users\\Lance"
+		]
 	},
 	"skillOverrides": {
 		"anthropic-skills:android-widget-builder": "off",
@@ -64,6 +68,17 @@
 					}
 				]
 			}
+		],
+		"Stop": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "cd ~/.claude/hooks && bun ask-guard.mjs",
+						"timeout": 10
+					}
+				]
+			}
 		]
 	},
 	"workflowKeywordTriggerEnabled": false,
@@ -71,7 +86,7 @@
 	"dialogExpiry": "never",
 	"timeFormat": "24-hour",
 	"skipDangerousModePermissionPrompt": true,
-	"theme": "auto",
+	"theme": "dark",
 	"fileCheckpointingEnabled": false,
 	"remoteControlAtStartup": true,
 	"crossSessionInbound": "accept",
@@ -80,5 +95,27 @@
 	"enabledPlugins": {
 		"cc-plugin-you-should-know@builtin": true
 	},
-	"model": "sonnet"
+	"model": "sonnet",
+	"worktree": {
+		"baseRef": "fresh"
+	},
+	"extraKnownMarketplaces": {},
+	"modelSettings": {
+		"claude-opus-5-6": {
+			"effortLevel": "medium"
+		},
+		"claude-sonnet-5-6": {
+			"effortLevel": "high"
+		}
+	},
+	"advisorModel": "opus",
+	"autoUpdatesChannel": "latest",
+	"prefersReducedMotion": false,
+	"editorMode": "normal",
+	"verbose": false,
+	"preferredNotifChannel": "auto",
+	"precomputeCompactionEnabled": true,
+	"switchModelsOnFlag": true,
+	"showTurnDuration": true,
+	"useAutoModeDuringPlan": true
 }

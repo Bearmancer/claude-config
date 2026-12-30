@@ -47,7 +47,7 @@
 	"hooks": {
 		"PreToolUse": [
 			{
-				"matcher": "Bash|PowerShell|Read|Grep",
+				"matcher": "Bash|PowerShell|Read|Grep|mcp__terminal__run_in_terminal",
 				"hooks": [
 					{
 						"type": "command",

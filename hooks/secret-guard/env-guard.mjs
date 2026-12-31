@@ -26,8 +26,6 @@ import { expand } from "./secret-paths.mjs";
 import { bashView, POSIX_SHELL, statementsView, withInner, WRAPPER } from "./shell-text.mjs";
 import { deny } from "./verdict.mjs";
 
-// Env var names are judged by a denylist: a name is secret when one of its tokens (split on _ - . and camelCase)
-// is a secret word, or the whole name ends with one. Token-based, so PATH, PSModulePath, GIT_AUTHOR_NAME stay readable.
 const SECRET_TOKENS = new Set([
 	"key",
 	"keys",
@@ -54,13 +52,7 @@ function isSecretName(name) {
 	return n.split(/[_\-.]+/).some((t) => SECRET_TOKENS.has(t)) || SECRET_SUFFIX.test(String(name).toLowerCase());
 }
 
-// Whole-command names-only listings of the environment: the output holds variable names, never values.
-// Anchored on the entire command (an extra segment, redirect or tee makes it a dump again).
 const LIST_ENV = String.raw`(?:get-childitem|gci|ls|dir)\s+env:[\\/]?`;
-// Optional filter on the variable name, on one line: after a line break, "? Name" alone would pass every entry through,
-// as a bare "select" does, so select keeps its arguments on its own line too.
-// The text is a plain literal: no expansion, and no curly quotes, which also end a PowerShell string. A match pattern takes
-// no brackets or quantifiers, so it is always valid: the error for an invalid one can print the entry with its value.
 const NAME_TEST = String
 	.raw`name[ \t]+-[ic]?(?:(?:not)?match[ \t]+(?:'[\w .^$|-]*'|"[\w .^|-]*"|\w+)|(?:(?:not)?like|eq|ne)[ \t]+(?:'[\w .*?-]*'|"[\w .*?-]*"|\w+))`;
 const NAME_FILTER = String
@@ -110,11 +102,7 @@ const REG_ENV_READ = [
 ];
 const GEV_CALL = String
 	.raw`(?:\[(?:System\.)?Environment\]::)?GetEnvironmentVariable\s*\(\s*(?:'[^']*'|"[^"]*")\s*(?:,\s*[^()]*)?\)`;
-// A newline starts a new statement only when the previous line does not continue (trailing backtick, comma or operator).
 const NL_STMT = String.raw`(?<![\`,|+*/=&-][ \t]*)\n`;
-// Existence checks whose result is a boolean: the value cannot reach output. Removed before the named-read scan.
-// The "call -ne $null" form needs a statement/paren/logical-operator boundary on its left (a comma list would make it an array).
-// [bool]<call> must end the expression (no pipe or member access after it), and stays on one line.
 const GEV_BOOL = [
 	new RegExp(
 		String
@@ -128,7 +116,6 @@ const GEV_BOOL = [
 	new RegExp(String.raw`\[(?:System\.)?string\]::IsNullOr(?:Empty|WhiteSpace)\s*\(\s*${GEV_CALL}\s*\)`, "gi"),
 ];
 const stripBoolChecks = (s) => GEV_BOOL.reduce((t, re) => t.replace(re, " "), s);
-// state of index idx of s: inside an open '...' or "..." string; inside an @{ ... } hashtable (a key there is printed)
 function scanTo(s, idx) {
 	let q = null;
 	const braces = [];
@@ -146,7 +133,6 @@ function scanTo(s, idx) {
 
 export function envCheck(cmd, tool) {
 	if (NAMES_ONLY.some((re) => re.test(cmd.trim()))) return null;
-	// (a) dump forms
 	for (const raw of withInner(cmd).flatMap((c) => statementsView(c).split(/[;&|\n(){}`]+/))) {
 		const s = raw.trim().replace(/^(?:(?:then|do|else|elif|if|while|until|time|sudo|!)\s+)+/i, "").replace(
 			WRAPPER,
@@ -173,7 +159,6 @@ export function envCheck(cmd, tool) {
 	if (/\$\{!/.test(cmd)) return DUMP;
 	if (/\$\{?env:[*?]/i.test(cmd)) return DUMP;
 
-	// PowerShell env: provider paths
 	for (
 		const m of cmd.matchAll(
 			/\b(?:get-childitem|gci|ls|dir|get-item|gi|get-content|gc|cat|type|cd|set-location|sl|push-location|pushd)\s+(?:-(?:path|literalpath)\s+)?['"]?env:[\\/]?([\w*?]*)/gi,
@@ -183,12 +168,9 @@ export function envCheck(cmd, tool) {
 		if (isSecretName(m[1])) return NOT_ALLOWED(m[1]);
 	}
 
-	// registry reads of the user environment
 	if (REG_ENV_READ.some((re) => re.test(cmd))) return REG_ENV;
 
-	// (b) named access. Writes ($env:X = ...) and true/false existence checks are not reads.
 	const named = [];
-	// an assignment only counts when `$env:X =` starts a statement outside any string; `echo $env:X = 1` and "$env:X=1" print X
 	const assignAt = new Set();
 	for (
 		const m of cmd.matchAll(
@@ -225,7 +207,6 @@ export function envCheck(cmd, tool) {
 			)
 		) assigned.add(m[1].toLowerCase());
 		for (const m of script.matchAll(/\bfor\s+([A-Za-z_]\w*)\s+in\b/g)) assigned.add(m[1].toLowerCase());
-		// code of powershell/pwsh -Command "..." is PowerShell: its own foreach/assigned vars are locals, not Bash vars
 		if (/\b(?:powershell|pwsh)(?:\.exe)?\b/i.test(script)) {
 			for (const m of script.matchAll(/\bforeach\s*\(\s*\$([A-Za-z_]\w*)\s+in\b/gi)) {
 				assigned.add(m[1].toLowerCase());

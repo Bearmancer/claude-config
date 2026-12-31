@@ -27,7 +27,9 @@
 			"PowerShell(uv add *)",
 			"PowerShell(uv venv *)",
 			"PowerShell(uv run --with *)",
-			"PowerShell(uvx *)"
+			"PowerShell(uvx *)",
+			"Bash(git * --no-verify*)",
+			"PowerShell(git * --no-verify*)"
 		],
 		"defaultMode": "bypassPermissions",
 		"additionalDirectories": [

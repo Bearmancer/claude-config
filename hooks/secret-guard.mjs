@@ -20,7 +20,6 @@ import { envCheck } from "./secret-guard/env-guard.mjs";
 import { fileCheck } from "./secret-guard/file-guard.mjs";
 import { loginCheck } from "./secret-guard/login-guard.mjs";
 import { guardGrep, guardRead } from "./secret-guard/read-guard.mjs";
-import { mentions } from "./secret-guard/secret-paths.mjs";
 import { allow } from "./secret-guard/verdict.mjs";
 
 function guardShell(cmd, tool, cwd) {

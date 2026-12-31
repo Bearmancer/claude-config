@@ -27,13 +27,16 @@
 			"PowerShell(uv add *)",
 			"PowerShell(uv venv *)",
 			"PowerShell(uv run --with *)",
-			"PowerShell(uvx *)"
+			"PowerShell(uvx *)",
+			"Bash(git * --no-verify*)",
+			"PowerShell(git * --no-verify*)"
 		],
 		"defaultMode": "bypassPermissions",
 		"additionalDirectories": [
 			"C:\\Users\\Lance"
 		]
 	},
+	"model": "opus",
 	"skillOverrides": {
 		"anthropic-skills:android-widget-builder": "off",
 		"anthropic-skills:docx": "off",
@@ -81,25 +84,16 @@
 			}
 		]
 	},
-	"workflowKeywordTriggerEnabled": false,
-	"awaySummaryEnabled": false,
-	"dialogExpiry": "never",
-	"timeFormat": "24-hour",
-	"skipDangerousModePermissionPrompt": true,
-	"theme": "dark",
-	"fileCheckpointingEnabled": false,
-	"remoteControlAtStartup": true,
-	"crossSessionInbound": "accept",
-	"inputNeededNotifEnabled": true,
-	"agentPushNotifEnabled": true,
-	"enabledPlugins": {
-		"cc-plugin-you-should-know@builtin": true
-	},
-	"model": "sonnet",
 	"worktree": {
 		"baseRef": "fresh"
 	},
+	"enableWorkflows": true,
+	"workflowKeywordTriggerEnabled": false,
+	"enabledPlugins": {
+		"cc-plugin-you-should-know@builtin": true
+	},
 	"extraKnownMarketplaces": {},
+	"clawdFileProgressEnabled": true,
 	"modelSettings": {
 		"claude-opus-5-6": {
 			"effortLevel": "medium"
@@ -109,13 +103,24 @@
 		}
 	},
 	"advisorModel": "opus",
-	"autoUpdatesChannel": "latest",
+	"awaySummaryEnabled": false,
+	"dialogExpiry": "never",
 	"prefersReducedMotion": false,
+	"timeFormat": "24-hour",
+	"skipDangerousModePermissionPrompt": true,
+	"theme": "dark",
 	"editorMode": "normal",
 	"verbose": false,
 	"preferredNotifChannel": "auto",
 	"precomputeCompactionEnabled": true,
 	"switchModelsOnFlag": true,
+	"autoContinueAtUsageLimit": true,
+	"fileCheckpointingEnabled": true,
 	"showTurnDuration": true,
+	"teammateMode": "in-process",
+	"remoteControlAtStartup": true,
+	"crossSessionInbound": "accept",
+	"inputNeededNotifEnabled": true,
+	"agentPushNotifEnabled": true,
 	"useAutoModeDuringPlan": true
 }

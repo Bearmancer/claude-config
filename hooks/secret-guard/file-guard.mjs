@@ -9,7 +9,7 @@
 //      * copy/move OUT: cp copy Copy-Item cpi mv move Move-Item mi robocopy xcopy whose source is in
 //        the secrets dir and destination is outside it (copies inside the dir are allowed).
 
-import { ENV_NAME, isUnderSecrets, mentions, resolvePath, SOURCE_NAME } from "./secret-paths.mjs";
+import { ENV_NAME, isUnderSecrets, mentions, resolvePath, secretsDirs, SOURCE_NAME } from "./secret-paths.mjs";
 import { dropHeredocs, splitSegments, tokenize, WORD, WORDS } from "./shell-text.mjs";
 import { deny } from "./verdict.mjs";
 
@@ -135,7 +135,7 @@ const VALUED = {
 	grep:
 		/^(?:-[A-Za-z]*[ABCmdD]|--(?:include|exclude|exclude-dir|max-count|context|after-context|before-context|label))$/,
 	rg: /^(?:-[A-Za-z]*[ABCEMTdgjmrt]|--(?:type|type-not|type-add|i?glob|context|after-context|before-context|max-count|max-depth|replace|sort|encoding|color|colors|threads|ignore-file))$/,
-	sls: /^-(?:path|literalpath|include|exclude|context|encoding)$/i,
+	sls: /^-(?:path|lit\w*|lp|pspath|include|exclude|context|encoding)$/i,
 };
 function maskSearch(_, name, rest) {
 	const lower = name.toLowerCase();
@@ -276,9 +276,26 @@ function cwdCheck(view, cwd, tool, depth = 0) {
 	return null;
 }
 
+const LEADING_SEARCH = new RegExp("^" + SEARCH.source, "i");
+function maskLeadingSearches(cmd, cwd) {
+	const dirs = secretsDirs();
+	const unquoted = (s) => s.replace(/"[^"]*"|'[^']*'/g, "");
+	return splitSegments(cmd).map((seg) => {
+		const runsCode = /[\r\n`]|\$\(|[<>]\(|\\["']/.test(seg) || /[({<]/.test(unquoted(seg));
+		const readsFile = /\s--\s(?:.*\s)?["']?-/.test(seg)
+			|| (seg.match(WORDS) ?? []).some((w) =>
+				mentions(w) && (/[$*?[]/.test(unquoted(w)) || /^(?:"[^"]*"|'[^']*')./.test(w))
+			)
+			|| tokenize(seg).some((w) =>
+				/^(?:-[A-Za-z]*f|--file)/.test(w) || dirs.some((d) => resolvePath(w, cwd).startsWith(d + "/"))
+			);
+		return runsCode || readsFile ? seg : seg.replace(LEADING_SEARCH, maskSearch);
+	}).join("\n");
+}
+
 export function fileCheck(cmd, tool, cwd) {
 	if (mentions(cmd)) {
-		const r = secretsCheck(cmd, cwd);
+		const r = secretsCheck(maskLeadingSearches(cmd, cwd), cwd);
 		if (r) return r;
 	}
 	const views = fileViews(cmd, tool);

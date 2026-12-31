@@ -36,11 +36,12 @@ export function mentions(text) {
 }
 
 export const ENV_NAME =
-	/(?<!process|meta|\bbun|\bdeno)\.env(?:rc)?(?![\w.-]{0,100}\.(?:example|sample|template)\b)(?![\w\\/-])|\.git-credentials(?![\w\\/-])/gi;
+	/(?<!process|meta|\bbun|\bdeno)\.env(?:rc)?(?![\w.-]{0,100}\.(?:example|sample|template)\b)(?![\w\\/-])|\.(?:git-credentials|credentials\.json)(?![\w\\/-])/gi;
 export const SOURCE_NAME =
 	/(?<=[\w*-])\.env(?:\.[\w-]{1,40}){0,4}\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|kt|cs)(?![\w.:-])/gi;
+export const isLoginFile = (p) => /\.credentials\.json(?:[.:]|$)/.test(path.posix.basename(normSlash(p)));
 export function isSecretFile(p) {
 	const name = path.posix.basename(normSlash(p)).replace(SOURCE_NAME, "");
-	if (/\.git-credentials(?:[.:]|$)/.test(name)) return true;
+	if (isLoginFile(name) || /\.git-credentials(?:[.:]|$)/.test(name)) return true;
 	return /\.env(?:rc)?(?:[.:]|$)/.test(name) && !/\.(?:example|sample|template)$/.test(name);
 }

@@ -47,9 +47,10 @@ export function guardGrep(ti, cwd) {
 	if (
 		isSecretFile(String(ti.path ?? ""))
 		|| (!glob.startsWith("!")
-			&& /\.env(?:rc)?\b(?!\.(?:example|sample|template))|\{[^{}]*\benv(?:rc)?\b|\.git-credentials/i.test(glob))
+			&& /\.env(?:rc)?\b(?!\.(?:example|sample|template))|\{[^{}]*\benv(?:rc)?\b|\.(?:git-credentials|credentials(?:\.json|\*))/i
+				.test(glob))
 	) {
-		return deny("Grep in content mode would print lines from an env file: do not print secret values.");
+		return deny("Grep in content mode would print lines from a secret file: do not print secret values.");
 	}
 	return allow();
 }

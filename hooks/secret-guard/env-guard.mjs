@@ -79,13 +79,13 @@ const NAMES_ONLY = [
 const NOT_ALLOWED = (name) =>
 	deny(
 		"Reading env var \"" + name
-			+ "\" is blocked: its name looks like a secret, key or credential (KEY, TOKEN, SECRET, PASSWORD, PASS, CREDENTIAL, AUTH, COOKIE, PAT, e.g. MY_API_KEY, GITHUB_TOKEN, DB_PASSWORD): do not print secret values. Other vars may be read by name; setting, deleting and true/false existence checks are allowed. Ask the owner.",
+			+ "\" is blocked: its name looks like a secret, key or credential (KEY, TOKEN, SECRET, PASSWORD, PASS, CREDENTIAL, AUTH, COOKIE, PAT, e.g. MY_API_KEY, GITHUB_TOKEN, DB_PASSWORD): do not print secret values. Other vars may be read by name; setting and deleting are allowed. To check whether it is set, use `Test-Path env:NAME` (PowerShell) or `[ -v NAME ] && echo set` (Bash). Ask the owner.",
 	);
 const DUMP = deny(
 	"Dumping the environment is blocked because it would print secret values: do not print secret values. List names only, as its own command with nothing else in the call, e.g. `Get-ChildItem env: | Select-Object -ExpandProperty Name`, `Get-ChildItem env: | ? Name -match 'proxy' | % Name`, `[Environment]::GetEnvironmentVariables().Keys`, `env | cut -d= -f1`, `compgen -e`; or read one non-secret var by name (PATH, PSModulePath, USERNAME).",
 );
 const REG_ENV = deny(
-	"Reading the user environment from the registry is blocked: do not print secret values. List names with (Get-Item HKCU:\\Environment).Property; delete or set with reg delete / SetEnvironmentVariable.",
+	"Reading the user environment from the registry is blocked: do not print secret values. Read PATH with [Environment]::GetEnvironmentVariable('Path','User'); list names with (Get-Item HKCU:\\Environment).Property; delete or set with reg delete / SetEnvironmentVariable.",
 );
 const HK_ENV = String
 	.raw`(?:HK(?:CU|EY_CURRENT_USER):?[\\/]*|HK(?:LM|EY_LOCAL_MACHINE)\b[^;&|\n]*?Session Manager[\\/]+)Environment\b`;

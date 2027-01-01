@@ -1,5 +1,6 @@
 // Says which paths hold secrets.
 //
+// Claude's own login file, .credentials.json, is a secret file like .env.
 // Test-only override: SECRET_GUARD_DIR replaces the secrets dir.
 
 import os from "node:os";

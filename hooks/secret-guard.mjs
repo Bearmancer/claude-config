@@ -4,7 +4,8 @@
 // Reads the PreToolUse JSON on stdin. Prints a deny JSON to refuse the call, prints nothing to allow.
 //
 //  - Edit/Write/MultiEdit/NotebookEdit: allowed (writing prints nothing).
-// Every deny reason says "do not print secret values".
+// Every deny reason says "do not print secret values". Some also name an allowed way: for example, refusing a registry
+// read of the environment says how to read PATH, and refusing a secret variable says how to check whether it is set.
 //
 // KNOWN LIMITS (casual/accidental leaks only, not a security boundary):
 //  - base64 or otherwise obfuscated commands, names built from strings, dynamic var names.

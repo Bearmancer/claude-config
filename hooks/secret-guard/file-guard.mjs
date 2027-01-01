@@ -3,6 +3,8 @@
 //  - Bash/PowerShell (block-only; anything else that merely mentions .secrets is allowed):
 //      * readers on a secrets path: cat type more less head tail Get-Content gc grep egrep fgrep rg
 //        findstr Select-String sls base64 xxd od Format-Hex strings; sed/awk without in-place (-i);
+//        a search may name the folder in its pattern, but if the search contains a command, such as $(...),
+//        its pattern is checked like a path;
 //        source or "." of the file when another statement prints (echo printf env set ...).
 //      * script engines (python node deno bun pwsh powershell ruby perl) whose code has the secrets
 //        path together with open/read/readFileSync/Get-Content/ReadAllText; bash/sh -c is re-checked.
